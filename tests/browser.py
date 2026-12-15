@@ -197,6 +197,9 @@ with sync_playwright() as pw:
  p.evaluate('document.querySelector("audio").currentTime=4')
  p.wait_for_function('()=>document.querySelector("#lyrics h2").innerText.trim()==="second line"')
  p.click('#use')
+ # The player closes after the account and IndexedDB writes finish.
+ p.wait_for_selector('#home:not([hidden])')
+ assert p.inner_text('#featured .title')=='<b>my song</b>'
  p.reload()
  p.wait_for_selector('#session .pill',state='detached')
  assert p.inner_text('#featured .title')=='<b>my song</b>'
