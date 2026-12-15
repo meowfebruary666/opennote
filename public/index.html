@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#09090a">
+<meta name="apple-mobile-web-app-title" content="hush">
+<title>hush · music notes</title>
+<link rel="icon" href="logo.svg">
+<link rel="apple-touch-icon" href="hush-192.png">
+<link rel="manifest" href="app.webmanifest">
+<link rel="preload" href="fonts/fredoka.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+
+<div id="session"></div>
+</header>
+<main>
+<section id="home">
+<h1 class="greeting">hello<span id="who"></span>, <time></time></h1>
+<div class="notes" aria-label="music notes"></div>
+</section>
+<section id="music" hidden>
+<div class="noteHeading"><h1>note</h1><button id="writeText" class="text">add text</button></div>
+<button id="textPreview" hidden></button>
+<div class="tools"><label class="search"><span data-icon="search"></span><input id="query" type="search" enterkeyhint="search" maxlength="512" placeholder="search apple music" aria-label="search by song, artist or apple music link" autocapitalize="off" autocomplete="off"></label><button class="pill" id="import"><span data-icon="plus"></span>import</button></div>
+<button id="catalog" class="text" hidden>search apple music</button>
+<p class="searchHelp">enter a song or artist, or paste an apple music link. tap + to set your note.</p>
+<p id="searchStatus" role="status" hidden></p>
+<div id="results"></div>
+<p class="hint">tap a song to listen. apple music tracks play as short previews.</p>
+</section>
+<section id="profile" hidden>
+<h1>profile</h1>
+<div id="settings"></div>
+</section>
+</main>
+<footer><nav>
+<button data-page="home" aria-current="page">home</button>
+<button data-page="music">note</button>
+<button data-page="profile">profile<span id="badge" hidden aria-label="friend requests"></span></button>
+</nav></footer>
+<section id="player" hidden aria-label="now playing" role="dialog" aria-modal="true">
+<div id="sleeve" aria-hidden="true">
+<canvas id="sceneArt" hidden></canvas>
+<img id="world" alt="">
+</div>
+<div class="veil"></div>
+<button id="toggle" aria-label="play"><span>tap to play</span></button>
+<button id="close" class="icon" aria-label="close player" data-icon="down"></button>
+<div id="lettering">
+<div id="lyrics"><h2></h2><p></p></div>
+<div id="dateline" hidden><time></time><span></span></div>
+</div>
+<div class="credit">
+<button id="use" class="icon" aria-label="set as my note"></button>
+<div><strong id="track"></strong><small id="artist"></small></div>
+<button id="wordsButton" class="icon" aria-label="lyrics and timing" aria-haspopup="dialog">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14q2 0 2 2v10q0 2-2 2H10l-5 4v-4q-2 0-2-2V6q0-2 2-2Z"/><path d="M7 9h10M7 13h7"/></svg>
+</button>
+</div>
+</section>
+<dialog><button id="dismiss" class="icon" data-icon="x" aria-label="close"></button><div id="content"></div></dialog>
+<dialog id="legal"><button class="icon" data-icon="x" aria-label="close policy"></button><article></article></dialog>
+<div id="notice" role="status"></div>
+<audio preload="none"></audio>
+</body></html>

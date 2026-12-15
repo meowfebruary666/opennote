@@ -1,0 +1,264 @@
+const securityHeaders={
+ 'X-Content-Type-Options':'nosniff',
+ 'Referrer-Policy':'no-referrer',
+ 'Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+ 'X-Frame-Options':'DENY',
+ 'Cross-Origin-Resource-Policy':'same-origin'
+};
+const csp="default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; img-src 'self' blob: data: https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com; media-src 'self' blob: https://audio-ssl.itunes.apple.com";
+const json=(data,status=200)=>Response.json(data,{status,headers:{
+ ...securityHeaders,'Cache-Control':'private, no-store','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+}});
+function check(ok,msg='invalid details.',status=400){if(!ok)throw json({detail:msg},status)}
+const id=n=>Number.isSafeInteger(n)&&n>0&&n<1e12;
+const username=n=>typeof n==='string'&&/^[a-z0-9_]{3,20}$/.test(n);
+const matchAvatar=n=>Number.isInteger(n)&&n>=0&&n<=5;
+const stale='profile changed. reload hush before saving again.';
+function noteText(text){
+ check(typeof text==='string');
+ const clean=text.trim().toLowerCase();
+ check(clean.length<=120&&!/[\x00-\x09\x0b-\x1f\x7f]/.test(clean),'use up to 120 characters.');
+ return clean;
+}
+function fields(p,allowed){
+ check(Object.keys(p).every(k=>allowed.includes(k)));
+}
+async function boundedText(message,limit,remote=false){
+ const fail=()=>{throw json({detail:remote?'music response too large.':'request too large.'},remote?502:413)};
+ if(Number(message.headers.get('content-length'))>limit)fail();
+ if(!message.body)return '';
+ const reader=message.body.getReader(),decoder=new TextDecoder();
+ let result='',size=0;
+ try{
+  while(true){
+   const {value,done}=await reader.read();
+   if(done)return result+decoder.decode();
+   size+=value.byteLength;
+   if(size>limit){reader.cancel().catch(()=>{});fail()}
+   result+=decoder.decode(value,{stream:true});
+  }
+ }finally{reader.releaseLock()}
+}
+async function payload(req){
+ check(req.headers.get('X-Hush')==='1'&&req.headers.get('content-type')==='application/json','invalid request.',403);
+ const raw=await boundedText(req,4096);
+ let input;
+ try{input=JSON.parse(raw)}catch{check(false,'invalid json.')}
+ check(input&&typeof input==='object'&&!Array.isArray(input));
+ return input;
+}
+// Best-effort burst control for read-only music requests within a worker.
+// Friend invitation limits are stored with each account in the database.
+const bursts=new Map();
+function limitMusic(uid){
+ const key=uid||'anonymous',now=Date.now();
+ let bucket=bursts.get(key);
+ if(!bucket||now>=bucket.reset){
+  if(bursts.size>=1024)bursts.delete(bursts.keys().next().value);
+  bucket={reset:now+60000,count:0};
+  bursts.set(key,bucket);
+ }
+ check(++bucket.count<=60,'please wait a minute before trying again.',429);
+}
+async function remote(url){
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),9000);
+ try{
+  let target=new URL(url);
+  const allowed=target.origin;
+  check(['https://lrclib.net','https://music.apple.com'].includes(allowed));
+  for(let i=0;i<3;i++){
+   const r=await fetch(target.href,{signal:controller.signal,redirect:'manual',credentials:'omit',
+     headers:{'Accept-Language':'en-US','User-Agent':'hush music notes/1.0'}});
+   if([301,302,303,307,308].includes(r.status)){
+    const location=r.headers.get('location');
+    r.body?.cancel().catch(()=>{});
+    if(!location)break;
+    target=new URL(location,target);
+    if(target.origin!==allowed||target.username||target.password)break;
+    continue;
+   }
+   if(!r.ok)break;
+   return await boundedText(r,allowed==='https://music.apple.com'?3000000:1500000,true);
+  }
+  throw Error();
+ }catch{throw json({detail:'the music service is unavailable.'},502)}
+ finally{clearTimeout(timer)}
+}
+function selection(n){
+ if(n==null)return null;
+ check(id(n));
+ return JSON.stringify({appleId:n});
+}
+async function lyrics(q){
+ let path;
+ if('recording' in q){
+   fields(q,['recording']);check(id(q.recording));
+   path='get/'+q.recording;
+ }else{
+   fields(q,['title','artist','album','duration']);
+   check([q.title,q.artist].every(s=>typeof s==='string'&&s.trim()&&s.length<=190));
+   check(typeof q.album==='string'&&q.album.length<=190);
+   check(Number.isInteger(q.duration)&&q.duration>=0&&q.duration<=86400);
+   path='search?'+new URLSearchParams({artist_name:q.artist,track_name:q.title});
+ }
+ const data=JSON.parse(await remote('https://lrclib.net/api/'+path));
+ const norm=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ const row=q.recording?data:data.find(r=>norm(r.trackName)===norm(q.title)&&
+   norm(r.artistName.split(',')[0])===norm(q.artist)&&(!q.duration||Math.abs(r.duration-q.duration)<=5)
+   &&(r.syncedLyrics||r.plainLyrics));
+ const text=row?.syncedLyrics||row?.plainLyrics;
+ return text&&text.length<=64000?{text,timed:!!row.syncedLyrics,id:row.id}:null;
+}
+async function portrait(n){
+ check(id(n));
+ const text=await remote('https://music.apple.com/us/album/'+n);
+ const m=text.match(/"tallVideoArtwork":.{0,4000}?"motionDetailTall":.{0,3000}?"previewFrame":.{0,500}?"url":"([^"]+)"/);
+ const url=m?.[1].replace('{w}','1200').replace('{h}','1600').replace('{f}','jpg');
+ return /^https:\/\/is[1-5]-ssl\.mzstatic\.com\/image\/thumb\/[a-zA-Z0-9._%/~+-]+$/.test(url)?url:null;
+}
+function view(p){
+ if(!p)return null;
+ return {revision:p.revision,name:p.name,display:p.display,library:p.library,avatar:p.avatar,song:0,apple:JSON.parse(p.apple),noteText:p.note_text,
+   email:p.email||'',sharing:!!p.sharing,updates:!!p.updates};
+}
+async function api(req,env,route){
+ const uid=req.headers.get('oai-authenticated-user-id');
+ const db=env.DB;
+ const sql=(q,...params)=>db.prepare(q).bind(...params);
+ const profile=()=>sql('SELECT * FROM profiles WHERE uid=?',uid).first();
+ async function friends(){
+  const {results}=await sql(`SELECT p.name,p.avatar,p.display,
+   CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.apple END AS apple,
+   CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.note_text ELSE '' END AS noteText,
+   CASE WHEN f.accepted=1 THEN 'friend' WHEN f.sender=? THEN 'sent' ELSE 'received' END AS status
+   FROM friends f JOIN profiles p ON p.uid=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END
+   WHERE f.sender=? OR f.recipient=? ORDER BY f.created DESC`,uid,uid,uid,uid).all();
+  return results.map(r=>({...r,apple:JSON.parse(r.apple)}));
+ }
+ const site=req.headers.get('sec-fetch-site');
+ check(!site||site==='same-origin'||site==='none','invalid request.',403);
+ const origin=req.headers.get('origin');
+ check((!origin&&req.method==='GET')||origin===new URL(req.url).origin,'invalid origin.',403);
+ if(req.method==='GET'&&route==='me')return json({me:uid?view(await profile()):null,authenticated:!!uid});
+ check(req.method===(route==='notes'?'GET':'POST'),'method not allowed.',405);
+ const p=req.method==='POST'?await payload(req):{};
+ if(route==='lyrics'||route==='portrait'){
+  limitMusic(uid);
+  if(route==='lyrics')return json({lyrics:await lyrics(p)});
+  fields(p,['albumId']);
+  return json({portrait:await portrait(p.albumId)});
+ }
+ check(uid,'sign in to continue.',401);
+ const me=await profile();
+ if(route==='auth'){
+  fields(p,['name','accepted','avatar','appleId','noteText']);
+  check(!me&&p.accepted===true&&username(p.name),'choose a username and accept the terms.');
+  check(matchAvatar(p.avatar));
+  const result=await sql('INSERT OR IGNORE INTO profiles(uid,name,avatar,library,apple,note_text) VALUES (?,?,?,?,?,?)',
+    uid,p.name,p.avatar,crypto.randomUUID(),selection(p.appleId),noteText(p.noteText??'')).run();
+  check(result.meta.changes,'that name is taken.',409);
+  return json(view(await profile()));
+ }
+ check(me,'choose a username first.',401);
+ // This binding prevents a stale page from acting on a different signed-in
+ // profile. The identity itself always comes from the Sites dispatcher.
+ check(req.headers.get('X-Hush-Profile')===me.library,stale,409);
+ if(route==='notes')return json(await friends());
+ if(route==='settings'){
+  fields(p,['avatar','display','appleId','noteText','sharing','updates','email','revision']);
+  check(p.revision===me.revision,stale,409);
+  if('avatar' in p)check(matchAvatar(p.avatar));
+  if('sharing' in p)check(typeof p.sharing==='boolean');
+  if('display' in p)check(typeof p.display==='string'&&p.display.length<=24&&/^[\p{L}\p{N} .’'_-]*$/u.test(p.display),'check your display name.');
+  if('updates' in p||'email' in p){
+   check(typeof p.updates==='boolean');
+   if(p.updates)check(typeof p.email==='string'&&p.email.length<=254&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email),'check your email.');
+  }
+  const result=await sql(`UPDATE profiles SET avatar=?,display=?,apple=?,note_text=?,sharing=?,updates=?,email=?,revision=revision+1
+    WHERE uid=? AND library=? AND revision=?`,
+    p.avatar??me.avatar,p.display??me.display,'appleId' in p?selection(p.appleId):me.apple,
+    'noteText' in p?noteText(p.noteText):me.note_text,Number(p.sharing??me.sharing),Number(p.updates??me.updates),
+    'updates' in p?(p.updates?p.email:null):me.email,uid,me.library,me.revision).run();
+  check(result.meta.changes,stale,409);
+  return json(view(await profile()));
+ }
+ if(route==='delete'){
+  fields(p,[]);
+  // D1 cascades removal through both friendship foreign keys.
+  const result=await sql('DELETE FROM profiles WHERE uid=? AND library=?',uid,me.library).run();
+  check(result.meta.changes,stale,409);
+  return json({});
+ }
+ if(route==='friends'){
+  fields(p,['action','name']);
+  check(username(p.name)&&['invite','accept','remove'].includes(p.action));
+  if(p.action==='invite'){
+   const now=Date.now(),cutoff=now-180000;
+   const limit=await sql(`UPDATE profiles SET
+     invite_count=CASE WHEN invite_window<=? THEN 1 ELSE invite_count+1 END,
+     invite_window=CASE WHEN invite_window<=? THEN ? ELSE invite_window END
+     WHERE uid=? AND library=? AND (invite_window<=? OR invite_count<15)`,cutoff,cutoff,now,uid,me.library,cutoff).run();
+   check(limit.meta.changes,'please wait before adding more friends.',429);
+  }
+  const other=(await sql('SELECT uid FROM profiles WHERE name=?',p.name).first())?.uid;
+  check(other&&other!==uid,'check your friend’s username.');
+  const pair=JSON.stringify([uid,other].sort());
+  if(p.action==='invite'){
+   const result=await sql('INSERT OR IGNORE INTO friends(pair,sender,recipient,created) VALUES(?,?,?,?)',pair,uid,other,Date.now()).run();
+   check(result.meta.changes,'already connected or pending.',409);
+  }else if(p.action==='accept'){
+   const result=await sql('UPDATE friends SET accepted=1 WHERE sender=? AND recipient=? AND accepted=0',other,uid).run();
+   check(result.meta.changes,'request no longer pending.',409);
+  }else{
+   await sql('DELETE FROM friends WHERE pair=?',pair).run();
+  }
+  return json(await friends());
+ }
+ return json({},404);
+}
+// The catalog bridge gets an opaque origin, no storage, no app code, and
+// no access to the parent document. Search terms stay in the URL fragment.
+function catalogFrame(origin){
+ const nonce=crypto.randomUUID().replaceAll('-','');
+ const policy="default-src 'none'; script-src 'nonce-"+nonce+"' https://itunes.apple.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts";
+ const html=`<!doctype html><meta charset="utf-8"><title>apple music search</title>
+ <script nonce="${nonce}">
+ if(window.parent!==window&&self.origin==='null'){
+   const path=decodeURIComponent(location.hash.slice(1));
+   if(path.length<=2500&&/^(search|lookup)\\?[A-Za-z0-9+_.%*&=-]+$/.test(path)){
+     const script=document.createElement('script');
+     window.hushResults=data=>parent.postMessage(data,${JSON.stringify(origin)});
+     script.src='https://itunes.apple.com/'+path+'&callback=hushResults';
+     script.onerror=()=>window.hushResults(null);
+     document.head.append(script);
+   }
+ }
+ </script>`;
+ return new Response(html,{headers:{...securityHeaders,'X-Frame-Options':'SAMEORIGIN',
+   'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':policy,'Cache-Control':'no-store'}});
+}
+export default {async fetch(req,env){
+ const url=new URL(req.url);
+ if(url.pathname==='/music/api/catalog-frame'&&req.method==='GET')return catalogFrame(url.origin);
+ if(url.pathname.startsWith('/music/api/')){
+   try{return await api(req,env,url.pathname.slice(11))}
+   catch(e){
+     if(e instanceof Response)return e;
+     console.error('hush request failed',e.name);
+     return json({detail:'service unavailable. try again in a moment.'},503);
+   }
+ }
+ if(url.pathname==='/'||url.pathname==='/music')return Response.redirect(url.origin+'/music/',302);
+ // Serve the document in the Worker so static asset routing cannot skip
+ // the document's frame and permissions policies.
+ const page=(url.pathname==='/music/'||url.pathname==='/music/index.html');
+ const asset=page&&typeof appHTML!=='undefined'
+   ?new Response(appHTML,{headers:{'Content-Type':'text/html; charset=utf-8'}})
+   :await env.ASSETS.fetch(req);
+ const headers=new Headers(asset.headers);
+ for(const [name,value] of Object.entries(securityHeaders))headers.set(name,value);
+ headers.set('Content-Security-Policy',csp);
+ if(page)headers.set('Cache-Control','private, no-store');
+ return new Response(asset.body,{status:asset.status,statusText:asset.statusText,headers});
+}};

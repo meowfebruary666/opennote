@@ -1,0 +1,11 @@
+import {existsSync,cpSync,rmSync,mkdirSync,readFileSync,writeFileSync} from "node:fs";
+rmSync('dist',{recursive:true,force:true});
+mkdirSync('dist/server',{recursive:true});
+cpSync('../public','dist/client/music',{recursive:true});
+cpSync('public','dist/client',{recursive:true});
+if(existsSync('.openai/hosting.json'))cpSync('.openai/hosting.json','dist/.openai/hosting.json');
+cpSync('drizzle','dist/drizzle',{recursive:true});
+const page='dist/client/music/index.html';
+const html=readFileSync(page,'utf8');
+rmSync(page);
+writeFileSync('dist/server/index.js', 'const appHTML='+JSON.stringify(html)+';\n'+readFileSync('worker.js','utf8'));

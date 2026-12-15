@@ -1,0 +1,108 @@
+#if __has_include(<UIKit/UIKit.h>)
+#import <UIKit/UIKit.h>
+#import <WebKit/WebKit.h>
+#else
+#import "interfaces.h"
+#endif
+
+// Only the two public iTunes endpoints are available to the bundled page.
+@interface AppleCatalog : NSObject <WKScriptMessageHandlerWithReply>
+@end
+@implementation AppleCatalog
+- (void)userContentController:(WKUserContentController *)controller
+      didReceiveScriptMessage:(WKScriptMessage *)message
+                 replyHandler:(void (^)(id, NSString *))reply {
+    NSString *path = message.body;
+    if (![path isKindOfClass:[NSString class]] || path.length > 2500 ||
+        !([path hasPrefix:@"search?"] || [path hasPrefix:@"lookup?"])) {
+        reply(0, @"invalid search");
+        return;
+    }
+    NSURL *url = [NSURL URLWithString:[@"https://itunes.apple.com/" stringByAppendingString:path]];
+    if (!url) { reply(0, @"invalid search"); return; }
+    [[[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSString *json = 0;
+        if (!error && data.length && data.length <= 3000000) {
+            json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        }
+        [[NSOperationQueue mainQueue] addOperationWithBlock:^{
+            if (json) reply(json, 0);
+            else reply(0, @"apple music unavailable");
+        }];
+    }] resume];
+}
+@end
+
+@interface HushDelegate : NSObject <UIApplicationDelegate>
+@end
+
+@implementation HushDelegate
+@end
+
+@interface HushSceneDelegate : NSObject <UIWindowSceneDelegate, WKNavigationDelegate>
+@property(nonatomic,strong) UIWindow *window;
+@property(nonatomic,strong) WKWebView *browser;
+@property(nonatomic) BOOL retried;
+@end
+
+@implementation HushSceneDelegate
+
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session
+      options:(UISceneConnectionOptions *)options {
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    UIViewController *controller = [[UIViewController alloc] init];
+    WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
+    [config.userContentController addScriptMessageHandlerWithReply:[[AppleCatalog alloc] init]
+        contentWorld:[WKContentWorld pageWorld] name:@"apple"];
+    config.mediaTypesRequiringUserActionForPlayback = 0;
+    self.browser = [[WKWebView alloc] initWithFrame:self.window.bounds configuration:config];
+    self.browser.navigationDelegate = self;
+    controller.view = self.browser;
+    self.window.rootViewController = controller;
+    [self.window makeKeyAndVisible];
+    [self loadPage];
+}
+
+- (void)loadPage {
+    NSURL *url = [[NSBundle mainBundle] URLForResource:@"index" withExtension:@"html"];
+    if (url) {
+        [self.browser loadFileURL:url allowingReadAccessToURL:[url URLByDeletingLastPathComponent]];
+    } else {
+        [self showError];
+    }
+}
+
+- (void)showError {
+    [self.browser loadHTMLString:@"<body style='background:#09090a;color:white;font:48px system-ui'>couldn’t load hush. please reopen the app.</body>" baseURL:0];
+}
+
+- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action
+    decisionHandler:(void (^)(WKNavigationActionPolicy))decision {
+    NSURL *url = action.request.URL;
+    if (url.isFileURL || [url.absoluteString hasPrefix:@"about:blank"]) {
+        decision(WKNavigationActionPolicyAllow);
+        return;
+    }
+    decision(WKNavigationActionPolicyCancel);
+    if ([url.absoluteString hasPrefix:@"https://hush-music-notes-xv5bm.outgoingguild6.chatgpt.site/"] ||
+        [url.absoluteString hasPrefix:@"https://music.apple.com/"] ||
+        [url.absoluteString hasPrefix:@"https://lrclib.net/"]) {
+        [[UIApplication sharedApplication] openURL:url options:[NSDictionary dictionary] completionHandler:0];
+    }
+}
+
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
+    if (self.retried) {
+        [self showError];
+        return;
+    }
+    self.retried = 1;
+    [self loadPage];
+}
+@end
+
+int main(int argc, char **argv) {
+    @autoreleasepool {
+        return UIApplicationMain(argc, argv, 0, @"HushDelegate");
+    }
+}

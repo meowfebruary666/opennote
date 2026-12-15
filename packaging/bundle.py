@@ -1,0 +1,38 @@
+"""Bundle the same client as a local page for Android and WKWebView."""
+from pathlib import Path
+import shutil
+import subprocess
+import json
+
+root = Path("build/web")
+shutil.rmtree(root, ignore_errors=True)
+root.mkdir(parents=True)
+for name in ['avatars','fonts','covers']:
+    shutil.copytree(Path('public')/name,root/name)
+for name in ['style.css','hush-192.png','logo.svg']:
+    shutil.copyfile(Path('public')/name,root/name)
+shutil.copyfile('public/vendor/licenses.txt',root/'licenses.txt')
+policy = ("default-src 'none'; script-src 'self' file:; worker-src blob:; style-src 'self' file: 'unsafe-inline'; "
+          "font-src 'self' file:; img-src 'self' file: data: blob: https://*.mzstatic.com; "
+          "media-src blob: https://audio-ssl.itunes.apple.com; connect-src 'self' https://lrclib.net; "
+          "base-uri 'none'; form-action 'none'; frame-src 'none'")
+html=Path('public/index.html').read_text().replace('<head>',f'<head>\n<meta http-equiv="Content-Security-Policy" content="{policy}">')
+html=html.replace('<link rel="manifest" href="app.webmanifest">','').replace('type="module" src="app.js"','defer src="app.js"')
+(root/'index.html').write_text(html)
+# Classic local scripts work on iOS file origins. Construct the metadata worker
+# from bundled source so that it does not need a file-origin module request.
+def bundle(entry):
+    return subprocess.check_output(['esbuild',entry,'--bundle','--format=iife','--target=ios16,chrome106','--minify'],text=True)
+
+temp=Path('build/client')
+temp.mkdir(exist_ok=True)
+for path in Path('public').glob('*.js'):
+    source=path.read_text()
+    if path.name=='artwork.js':
+        worker=bundle('public/vendor/tags.js')
+        source='const tagWorker=URL.createObjectURL(new Blob(['+json.dumps(worker)+'],{type:"text/javascript"}));\n'+source
+        source=source.replace("new URL('./vendor/tags.js',import.meta.url),{type:'module'}","tagWorker")
+    (temp/path.name).write_text(source)
+(temp/'vendor').mkdir(exist_ok=True)
+shutil.copyfile('public/vendor/crop.js',temp/'vendor/crop.js')
+(root/'app.js').write_text(bundle('packaging/mobile.js')+'\n'+bundle(str(temp/'app.js')))

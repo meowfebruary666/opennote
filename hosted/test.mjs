@@ -1,0 +1,96 @@
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,readdirSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import worker from './worker.js';
+const db=new DatabaseSync(':memory:');
+db.exec('PRAGMA foreign_keys=ON');
+for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort()){
+ db.exec(readFileSync('drizzle/'+f,'utf8'));
+ if(f.startsWith('0000'))db.exec("insert into profiles(uid,name,library,avatar,note_text) values('old','existing','saved',2,'preserved')");
+}
+const env={DB:{prepare(q){const stmt=db.prepare(q);return {bind(...args){return {
+ first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})
+}}}}},ASSETS:{fetch:async()=>new Response('page',{headers:{'Content-Type':'text/html'}})}};
+const profiles=new Map();
+const origin='https://example.com';
+async function call(uid,route,data,expected=200,extra={}){
+ const post=data!==undefined;
+ const headers={'X-Hush':'1','Content-Type':'application/json','Origin':origin,'Sec-Fetch-Site':'same-origin'};
+ if(uid)headers['oai-authenticated-user-id']=uid;
+ if(profiles.has(uid))headers['X-Hush-Profile']=profiles.get(uid).library;
+ const req=new Request(origin+'/music/api/'+route,{method:post?'POST':'GET',
+  body:post?(typeof data==='string'?data:JSON.stringify(data)):undefined,headers:{...headers,...extra}});
+ const res=await worker.fetch(req,env);
+ assert.equal(res.status,expected,route+' for '+uid);
+ assert.match(res.headers.get('Cache-Control'),/no-store/);
+ assert.equal(res.headers.get('X-Content-Type-Options'),'nosniff');
+ const result=await res.json();
+ if(res.ok&&['auth','settings'].includes(route))profiles.set(uid,result);
+ return result;
+}
+const old=(await call('old','me')).me;
+assert.equal(old.revision,0);
+assert.equal(old.noteText,'preserved');
+assert.equal((await call('','me')).me,null);
+await call('','settings',{},401);
+await call('','notes',undefined,401);
+const a={name:'user1',accepted:true,noteText:'Hello',avatar:2,appleId:1234};
+await call('a','auth',a);
+await call('b','auth',{...a,name:'user2'});
+await call('c','auth',{...a,name:'user3'});
+await call('a','settings',{revision:0,updates:true,email:'user@example.invalid'});
+await call('a','friends',{name:'user2',action:'invite'});
+const pending=(await call('b','notes'))[0];
+assert.equal(pending.noteText,'');
+assert.equal(pending.apple,null);
+assert.deepEqual(Object.keys(pending).sort(),['apple','avatar','display','name','noteText','status']);
+await call('a','friends',{name:'user2',action:'accept'},409);
+await call('b','friends',{name:'user1',action:'accept'});
+assert.equal((await call('b','notes'))[0].noteText,'');
+await call('a','settings',{revision:1,sharing:true,display:'test'});
+assert.equal((await call('b','notes'))[0].noteText,'hello');
+assert.equal((await call('b','notes'))[0].apple.appleId,1234);
+assert.deepEqual(await call('c','notes'),[]);
+await call('a','settings',{revision:2,appleId:null});
+assert.equal((await call('b','notes'))[0].apple,null);
+await call('a','settings',{revision:3,sharing:false,updates:false});
+await call('a','settings',{revision:3,noteText:'stale',sharing:true},409);
+const current=await call('a','settings',{revision:4,noteText:'private text'});
+assert.equal(current.email,'');
+assert.equal(current.sharing,false);
+assert.equal((await call('b','notes'))[0].noteText,'');
+await call('a','delete',{},409,{'X-Hush-Profile':profiles.get('b').library});
+await call('a','delete',{},403,{Origin:'https://other.invalid'});
+await call('a','delete',{},403,{'Sec-Fetch-Site':'cross-site'});
+await call('a','settings',{revision:5,sharing:1},400);
+await call('a','settings',{revision:5,noteText:'a'.repeat(121)},400);
+await call('a','settings',{revision:5,unknown:1},400);
+await call('a','settings','malformed',400);
+await call('a','settings',' '.repeat(4100),413);
+await call('a','lyrics',{recording:'abc',artist:'x',title:'x'},400);
+await call('a','settings',{revision:5,sharing:true});
+await call('b','friends',{name:'user1',action:'remove'});
+assert.deepEqual(await call('b','notes'),[]);
+for(let i=0;i<15;i++)await call('c','friends',{name:'missing',action:'invite'},400);
+await call('c','friends',{name:'missing',action:'invite'},429);
+await call('a','friends',{name:'user2',action:'invite'});
+await call('a','delete',{});
+assert.deepEqual(await call('b','notes'),[]);
+assert.equal((await call('a','me')).me,null);
+const html=await worker.fetch(new Request(origin+'/music/'),env);
+assert.match(html.headers.get('Content-Security-Policy'),/script-src 'self';/);
+assert.equal(html.headers.get('X-Frame-Options'),'DENY');
+const frame=await worker.fetch(new Request(origin+'/music/api/catalog-frame'),env);
+assert.match(frame.headers.get('Content-Security-Policy'),/sandbox allow-scripts$/);
+const htmlBody=await frame.text();
+assert.ok(htmlBody.includes("https://itunes.apple.com/"));
+const fetchOriginal=globalThis.fetch;
+try{
+ let count=0;
+ globalThis.fetch=async()=>{count++;return Response.redirect("https://other.invalid/")};
+ await call('b','portrait',{albumId:123},502);
+ assert.equal(count,1);
+ globalThis.fetch=async()=>Response.json({id:9,syncedLyrics:'sample'});
+ assert.equal((await call('b','lyrics',{recording:9})).lyrics.text,'sample');
+}finally{globalThis.fetch=fetchOriginal}
+console.log('migration, account isolation, sharing, stale saves, input limits, headers and music service checks passed');
