@@ -43,7 +43,7 @@ export async function fetchCaption(track,request){
  let offset=track.preview?clip?.[1]:0;
  if(track.preview){
    try{
-    const saved=localStorage.getItem('hush-time-'+track.id+'-'+result.id);
+    const saved=localStorage.getItem('opennote-time-'+track.id+'-'+result.id);
     if(saved!==null&&Number.isFinite(Number(saved)))offset=Number(saved);
    }catch{}
  }
@@ -54,6 +54,6 @@ export function lineAt(track,caption,index,t){
  if(position===undefined)return;
  caption.offset=position-t;
  if(track.preview){
-  try{localStorage.setItem('hush-time-'+track.id+'-'+caption.id,String(caption.offset))}catch{}
+  try{localStorage.setItem('opennote-time-'+track.id+'-'+caption.id,String(caption.offset))}catch{}
  }
 }

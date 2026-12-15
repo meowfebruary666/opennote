@@ -75,7 +75,7 @@ extern int UIApplicationMain(int, char **, NSString *, NSString *);
 @interface WKScriptMessage : NSObject
 @property(readonly) id body;
 @end
-@interface WKWebViewConfiguration (Hush)
+@interface WKWebViewConfiguration (Opennote)
 @property(readonly) WKUserContentController *userContentController;
 @end
 @interface NSObject (Types)
@@ -91,7 +91,7 @@ enum { WKNavigationActionPolicyCancel=0, WKNavigationActionPolicyAllow=1 };
 @interface WKNavigationAction : NSObject
 @property(readonly) NSURLRequest *request;
 @end
-@interface NSURL (Hush)
+@interface NSURL (Opennote)
 @property(readonly) NSString *absoluteString;
 @property(readonly) BOOL isFileURL;
 @end

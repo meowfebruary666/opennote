@@ -15,9 +15,9 @@ const profiles=new Map();
 const origin='https://example.com';
 async function call(uid,route,data,expected=200,extra={}){
  const post=data!==undefined;
- const headers={'X-Hush':'1','Content-Type':'application/json','Origin':origin,'Sec-Fetch-Site':'same-origin'};
+ const headers={'X-Opennote':'1','Content-Type':'application/json','Origin':origin,'Sec-Fetch-Site':'same-origin'};
  if(uid)headers['oai-authenticated-user-id']=uid;
- if(profiles.has(uid))headers['X-Hush-Profile']=profiles.get(uid).library;
+ if(profiles.has(uid))headers['X-Opennote-Profile']=profiles.get(uid).library;
  const req=new Request(origin+'/music/api/'+route,{method:post?'POST':'GET',
   body:post?(typeof data==='string'?data:JSON.stringify(data)):undefined,headers:{...headers,...extra}});
  const res=await worker.fetch(req,env);
@@ -59,7 +59,7 @@ const current=await call('a','settings',{revision:4,noteText:'private text'});
 assert.equal(current.email,'');
 assert.equal(current.sharing,false);
 assert.equal((await call('b','notes'))[0].noteText,'');
-await call('a','delete',{},409,{'X-Hush-Profile':profiles.get('b').library});
+await call('a','delete',{},409,{'X-Opennote-Profile':profiles.get('b').library});
 await call('a','delete',{},403,{Origin:'https://other.invalid'});
 await call('a','delete',{},403,{'Sec-Fetch-Site':'cross-site'});
 await call('a','settings',{revision:5,sharing:1},400);

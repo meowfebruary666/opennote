@@ -7,7 +7,7 @@ const dialog=$('dialog'),audio=$('audio'),player=$('#player'),legal=$('#legal');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const duration=s=>Number.isFinite(s)?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'–:––';
-const standalone=!!window.hushMobile;
+const standalone=!!window.opennoteMobile;
 const guest=()=>({name:'guest',noteText:'',avatar:0,song:0,apple:null,display:'',email:'',sharing:false,updates:false});
 let me=guest(),signed=false,locals=[],others=[],localNote=null,current=null,returnFocus,stopScene,animFrame,lastLine,noticeTimer;
 const note=()=>locals.find(s=>s.id===localNote)||me.apple;
@@ -20,8 +20,8 @@ function toast(msg){
  clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>el.classList.remove('visible'),3200);
 }
 async function request(path,data){
- if(standalone)return window.hushMobile(path,data);
- const res=await fetch('api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json','X-Hush':'1'},body:JSON.stringify(data)}:{});
+ if(standalone)return window.opennoteMobile(path,data);
+ const res=await fetch('api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json','X-Opennote':'1'},body:JSON.stringify(data)}:{});
  const result=await res.json();
  if(!res.ok)throw Error(typeof result.detail==='string'?result.detail:'couldn’t save that. check your details.');
  return result;
@@ -243,16 +243,16 @@ $('#catalog').onclick=async()=>{
 async function restoreGuestNote(){
  const profile=me;
  try{
-   profile.noteText=localStorage.getItem('hush-guest-text')||'';
-   const avatar=localStorage.getItem('hush-guest-avatar');
+   profile.noteText=localStorage.getItem('opennote-guest-text')||'';
+   const avatar=localStorage.getItem('opennote-guest-avatar');
    if(/^[0-5]$/.test(avatar))profile.avatar=Number(avatar);
-   const value=localStorage.getItem('hush-guest-note');
+   const value=localStorage.getItem('opennote-guest-note');
    if(/^apple-[1-9][0-9]{0,11}$/.test(value)){
      const id=Number(value.slice(6));
      const song=previews.find(t=>t.appleId===id)||
        (await request('catalog',{term:'https://music.apple.com/us/song/'+id}))[0];
      if(me===profile&&song)profile.apple=song;
-   }else if(/^[0-5]$/.test(value))localStorage.removeItem('hush-guest-note');
+   }else if(/^[0-5]$/.test(value))localStorage.removeItem('opennote-guest-note');
  }catch{toast('couldn’t load your saved guest note.')}
 }
 async function save(changes){
@@ -260,11 +260,11 @@ async function save(changes){
  if(signed){
    me=await request('settings',{avatar,song,noteText:changes.noteText,appleId:apple?.appleId??null,updates,sharing,email,display});
  }else{
-   if('noteText' in changes)localStorage.setItem('hush-guest-text',changes.noteText);
-   if('avatar' in changes)localStorage.setItem('hush-guest-avatar',String(avatar));
+   if('noteText' in changes)localStorage.setItem('opennote-guest-text',changes.noteText);
+   if('avatar' in changes)localStorage.setItem('opennote-guest-avatar',String(avatar));
    if('apple' in changes){
-     if(apple)localStorage.setItem('hush-guest-note','apple-'+apple.appleId);
-     else localStorage.removeItem('hush-guest-note');
+     if(apple)localStorage.setItem('opennote-guest-note','apple-'+apple.appleId);
+     else localStorage.removeItem('opennote-guest-note');
    }
    me={...me,...changes};
  }
@@ -292,7 +292,7 @@ async function choose(track){
 const norm=value=>(value||'').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const albumName=value=>norm(value?.replace(/\s*[(\[].*$/,''));
 function onlineArt(){
- try{return localStorage.getItem('hush-art-'+localKey())==='on'}catch{return false}
+ try{return localStorage.getItem('opennote-art-'+localKey())==='on'}catch{return false}
 }
 const frames=new Map();
 const editions=new WeakMap();
@@ -606,12 +606,12 @@ for(const el of [dialog,legal])el.addEventListener('click',e=>{
  if(e.target===el){const box=el.getBoundingClientRect();if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)el.close()}
 });
 const policies={
- terms:'<h2>terms of service</h2><p>effective december 14, 2026</p><h3>using hush</h3><p>hush is a music player for personal use. you can listen as a guest or create a profile. keep your login private and choose a username that does not impersonate someone else.</p><h3>music and notes</h3><p>guests see their own note on this device. signed-in listeners see their own note and one row per accepted friend. apple music notes use available previews. open the apple music link in the lyrics menu to hear the full song if available. only use audio and lyrics you have permission to use. you keep your rights to your own files.</p><h3>sharing</h3><p>if you turn sharing on, accepted friends can see your selected song and note text. when you request or accept a friendship, both of you see each other’s username, chosen display name and avatar. use a nickname, not contact details. don’t harass others or disrupt the service. turn sharing off at any time in profile.</p><h3>availability</h3><p>this is a preview. service and stored data may change or become unavailable. keep copies of your own music. you can stop using hush or delete your account in profile.</p>',
- privacy:'<h2>privacy policy</h2><p>effective december 14, 2026</p><h3>your account</h3><p>hush stores your username, optional display name, friend requests, friendships, salted password hash, selected avatar, catalog song, note text and preferences on this server. an essential session cookie expires after seven days. login attempts are counted by username and network address in three-minute windows. old counters are cleared on the next login attempt.</p><h3>email</h3><p>updates are off by default. an email address is stored only if you opt in. turning updates off and saving removes it. this preview has no outgoing mail service.</p><h3>music on your device</h3><p>imported songs, cover images and lyrics stay in this browser’s local storage and are never uploaded by hush. they may be accessible to others with access to your device. guest imports, note text, avatar and selected guest song id are shared by guests on this browser. signed-in apple music notes store the selected song’s public metadata and preview link with your account. remove them in the note tab or clear site data.</p><h3>visibility and retention</h3><p>account notes are private unless you enable sharing. friend requests share your username, display name and avatar with the other person. sharing your note makes its text and song visible to accepted friends only. removing a friend ends that access. hush uses no advertising or analytics trackers. album art and previews load from apple, which receives your network address. submitted searches and song or album ids go through hush to apple. hush temporarily caches public song information to verify selections. optional portrait lookup for imports sends the artist and album or title. no files are sent. hush requests lyrics from lrclib for previews using recording ids or song details. for imports, online lyric searches run only when you tap find lyrics. timing adjustments for previews are saved in this browser. hosting infrastructure may process connection data. deleting an account removes its profile and sessions on this server and its imports on this browser. clear site data on any other device separately.</p>'
+ terms:'<h2>terms of service</h2><p>effective december 14, 2026</p><h3>using opennote</h3><p>opennote is a music player for personal use. you can listen as a guest or create a profile. keep your login private and choose a username that does not impersonate someone else.</p><h3>music and notes</h3><p>guests see their own note on this device. signed-in listeners see their own note and one row per accepted friend. apple music notes use available previews. open the apple music link in the lyrics menu to hear the full song if available. only use audio and lyrics you have permission to use. you keep your rights to your own files.</p><h3>sharing</h3><p>if you turn sharing on, accepted friends can see your selected song and note text. when you request or accept a friendship, both of you see each other’s username, chosen display name and avatar. use a nickname, not contact details. don’t harass others or disrupt the service. turn sharing off at any time in profile.</p><h3>availability</h3><p>this is a preview. service and stored data may change or become unavailable. keep copies of your own music. you can stop using opennote or delete your account in profile.</p>',
+ privacy:'<h2>privacy policy</h2><p>effective december 14, 2026</p><h3>your account</h3><p>opennote stores your username, optional display name, friend requests, friendships, salted password hash, selected avatar, catalog song, note text and preferences on this server. an essential session cookie expires after seven days. login attempts are counted by username and network address in three-minute windows. old counters are cleared on the next login attempt.</p><h3>email</h3><p>updates are off by default. an email address is stored only if you opt in. turning updates off and saving removes it. this preview has no outgoing mail service.</p><h3>music on your device</h3><p>imported songs, cover images and lyrics stay in this browser’s local storage and are never uploaded by opennote. they may be accessible to others with access to your device. guest imports, note text, avatar and selected guest song id are shared by guests on this browser. signed-in apple music notes store the selected song’s public metadata and preview link with your account. remove them in the note tab or clear site data.</p><h3>visibility and retention</h3><p>account notes are private unless you enable sharing. friend requests share your username, display name and avatar with the other person. sharing your note makes its text and song visible to accepted friends only. removing a friend ends that access. opennote uses no advertising or analytics trackers. album art and previews load from apple, which receives your network address. submitted searches and song or album ids go through opennote to apple. opennote temporarily caches public song information to verify selections. optional portrait lookup for imports sends the artist and album or title. no files are sent. opennote requests lyrics from lrclib for previews using recording ids or song details. for imports, online lyric searches run only when you tap find lyrics. timing adjustments for previews are saved in this browser. hosting infrastructure may process connection data. deleting an account removes its profile and sessions on this server and its imports on this browser. clear site data on any other device separately.</p>'
 };
 if(standalone){
  policies.privacy='<h2>privacy policy</h2><p>notes, avatar, lyric timing and imported files are stored on this device. other people using the same app on this device can see them. remove them in note or clear app data. apple receives your network address, catalog searches, and requests for artwork and previews. lrclib receives your network address and song details for lyrics. optional lookups send song details, never your files or note text. this edition has no accounts, tracking or email.</p>';
- policies.terms='<h2>terms of service</h2><p>hush is a personal music player. use files you have permission to use. songs from apple play as short previews. availability can change. keep your own backup of music and notes.</p>';
+ policies.terms='<h2>terms of service</h2><p>opennote is a personal music player. use files you have permission to use. songs from apple play as short previews. availability can change. keep your own backup of music and notes.</p>';
 }
 const policyLinks='<div class="links"><button data-policy="terms">terms of service</button><button data-policy="privacy">privacy policy</button></div>';
 document.addEventListener('click',e=>{
@@ -678,13 +678,13 @@ function profile(){
  const toggle=$('#onlineArt');
  toggle.checked=onlineArt();
  toggle.onchange=()=>{
-   try{localStorage.setItem('hush-art-'+localKey(),toggle.checked?'on':'off')}
+   try{localStorage.setItem('opennote-art-'+localKey(),toggle.checked?'on':'off')}
    catch{toggle.checked=false;toast('couldn’t save this setting.')}
  };
  const form=document.createElement('form');
  section.append(form);
  if(standalone){
-   form.innerHTML='<p class="hint">this app saves notes and imports on your device. for online profiles and friends, open the hosted version in your browser. local notes stay separate.</p><a class="pill" style="text-decoration:none" href="https://hush-music-notes-xv5bm.outgoingguild6.chatgpt.site/music/">open hush online</a>'+policyLinks;
+   form.innerHTML='<p class="hint">notes and imports stay on this device. apple music previews and lyric searches need internet access.</p>'+policyLinks;
    return;
  }
  if(!signed){
@@ -727,7 +727,7 @@ async function leave(action){
  try{
    const key=localKey();
    await request(action,{});
-   if(action==='delete')try{localStorage.removeItem('hush-art-'+key)}catch{}
+   if(action==='delete')try{localStorage.removeItem('opennote-art-'+key)}catch{}
    if(action==='delete')await library('delete',key).catch(()=>toast('clear site data to remove local files.'));
    signed=false;me=guest();others=[];await restoreGuestNote();await loadLibrary();dialog.close();renderSession();showPage('home');
  }catch(e){dialog.close();toast(e.message)}

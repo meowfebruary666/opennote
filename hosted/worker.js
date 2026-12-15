@@ -13,7 +13,7 @@ function check(ok,msg='invalid details.',status=400){if(!ok)throw json({detail:m
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<1e12;
 const username=n=>typeof n==='string'&&/^[a-z0-9_]{3,20}$/.test(n);
 const matchAvatar=n=>Number.isInteger(n)&&n>=0&&n<=5;
-const stale='profile changed. reload hush before saving again.';
+const stale='profile changed. reload opennote before saving again.';
 function noteText(text){
  check(typeof text==='string');
  const clean=text.trim().toLowerCase();
@@ -40,7 +40,7 @@ async function boundedText(message,limit,remote=false){
  }finally{reader.releaseLock()}
 }
 async function payload(req){
- check(req.headers.get('X-Hush')==='1'&&req.headers.get('content-type')==='application/json','invalid request.',403);
+ check(req.headers.get('X-Opennote')==='1'&&req.headers.get('content-type')==='application/json','invalid request.',403);
  const raw=await boundedText(req,4096);
  let input;
  try{input=JSON.parse(raw)}catch{check(false,'invalid json.')}
@@ -69,7 +69,7 @@ async function remote(url){
   check(['https://lrclib.net','https://music.apple.com'].includes(allowed));
   for(let i=0;i<3;i++){
    const r=await fetch(target.href,{signal:controller.signal,redirect:'manual',credentials:'omit',
-     headers:{'Accept-Language':'en-US','User-Agent':'hush music notes/1.0'}});
+     headers:{'Accept-Language':'en-US','User-Agent':'opennote music notes/1.0'}});
    if([301,302,303,307,308].includes(r.status)){
     const location=r.headers.get('location');
     r.body?.cancel().catch(()=>{});
@@ -163,7 +163,7 @@ async function api(req,env,route){
  check(me,'choose a username first.',401);
  // This binding prevents a stale page from acting on a different signed-in
  // profile. The identity itself always comes from the Sites dispatcher.
- check(req.headers.get('X-Hush-Profile')===me.library,stale,409);
+ check(req.headers.get('X-Opennote-Profile')===me.library,stale,409);
  if(route==='notes')return json(await friends());
  if(route==='settings'){
   fields(p,['avatar','display','appleId','noteText','sharing','updates','email','revision']);
@@ -228,9 +228,9 @@ function catalogFrame(origin){
    const path=decodeURIComponent(location.hash.slice(1));
    if(path.length<=2500&&/^(search|lookup)\\?[A-Za-z0-9+_.%*&=-]+$/.test(path)){
      const script=document.createElement('script');
-     window.hushResults=data=>parent.postMessage(data,${JSON.stringify(origin)});
-     script.src='https://itunes.apple.com/'+path+'&callback=hushResults';
-     script.onerror=()=>window.hushResults(null);
+     window.opennoteResults=data=>parent.postMessage(data,${JSON.stringify(origin)});
+     script.src='https://itunes.apple.com/'+path+'&callback=opennoteResults';
+     script.onerror=()=>window.opennoteResults(null);
      document.head.append(script);
    }
  }
@@ -245,7 +245,7 @@ export default {async fetch(req,env){
    try{return await api(req,env,url.pathname.slice(11))}
    catch(e){
      if(e instanceof Response)return e;
-     console.error('hush request failed',e.name);
+     console.error('opennote request failed',e.name);
      return json({detail:'service unavailable. try again in a moment.'},503);
    }
  }

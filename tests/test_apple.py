@@ -47,12 +47,12 @@ class AppleTests(unittest.TestCase):
 
     @patch.dict(os.environ, APPLE_MUSIC_DEVELOPER_TOKEN='')
     def test_accounts(self):
-        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ,HUSH_DB=folder+'/test.db'):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ,OPENNOTE_DB=folder+'/test.db'):
             spec = importlib.util.spec_from_file_location('test_server', Path(__file__).parents[1] / 'server.py')
             server = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(server)
             def join(name, apple=None):
-                user = TestClient(server.app,base_url='https://testserver',headers={'X-Hush':'1'})
+                user = TestClient(server.app,base_url='https://testserver',headers={'X-Opennote':'1'})
                 reply = user.post('/music/api/auth',json=dict(name=name,password=secrets.token_urlsafe(),
                     signup=True,avatar=0,accepted=True,song=0,appleId=apple))
                 self.assertEqual(reply.status_code,200)

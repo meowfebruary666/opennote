@@ -33,19 +33,19 @@
 }
 @end
 
-@interface HushDelegate : NSObject <UIApplicationDelegate>
+@interface OpennoteDelegate : NSObject <UIApplicationDelegate>
 @end
 
-@implementation HushDelegate
+@implementation OpennoteDelegate
 @end
 
-@interface HushSceneDelegate : NSObject <UIWindowSceneDelegate, WKNavigationDelegate>
+@interface OpennoteSceneDelegate : NSObject <UIWindowSceneDelegate, WKNavigationDelegate>
 @property(nonatomic,strong) UIWindow *window;
 @property(nonatomic,strong) WKWebView *browser;
 @property(nonatomic) BOOL retried;
 @end
 
-@implementation HushSceneDelegate
+@implementation OpennoteSceneDelegate
 
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session
       options:(UISceneConnectionOptions *)options {
@@ -73,7 +73,7 @@
 }
 
 - (void)showError {
-    [self.browser loadHTMLString:@"<body style='background:#09090a;color:white;font:48px system-ui'>couldn’t load hush. please reopen the app.</body>" baseURL:0];
+    [self.browser loadHTMLString:@"<body style='background:#09090a;color:white;font:48px system-ui'>couldn’t load opennote. please reopen the app.</body>" baseURL:0];
 }
 
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action
@@ -84,8 +84,7 @@
         return;
     }
     decision(WKNavigationActionPolicyCancel);
-    if ([url.absoluteString hasPrefix:@"https://hush-music-notes-xv5bm.outgoingguild6.chatgpt.site/"] ||
-        [url.absoluteString hasPrefix:@"https://music.apple.com/"] ||
+    if ([url.absoluteString hasPrefix:@"https://music.apple.com/"] ||
         [url.absoluteString hasPrefix:@"https://lrclib.net/"]) {
         [[UIApplication sharedApplication] openURL:url options:[NSDictionary dictionary] completionHandler:0];
     }
@@ -103,6 +102,6 @@
 
 int main(int argc, char **argv) {
     @autoreleasepool {
-        return UIApplicationMain(argc, argv, 0, @"HushDelegate");
+        return UIApplicationMain(argc, argv, 0, @"OpennoteDelegate");
     }
 }

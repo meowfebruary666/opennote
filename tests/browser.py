@@ -15,7 +15,7 @@ def lookup(song_id):
 server.lookup=lookup
 uvicorn.run(server.app,host="127.0.0.1",port=3123,access_log=False)
 '''
-server = subprocess.Popen([sys.executable,'-c',stub], env={**os.environ,'HUSH_DB':temp.name+'/accounts.sqlite3','PORT':'3123'})
+server = subprocess.Popen([sys.executable,'-c',stub], env={**os.environ,'OPENNOTE_DB':temp.name+'/accounts.sqlite3','PORT':'3123'})
 atexit.register(server.terminate)
 for _ in range(60):
  if server.poll() is not None: raise RuntimeError('test server unavailable')
@@ -97,7 +97,7 @@ with sync_playwright() as pw:
  p.click('#homeText')
  p.click('#removeText')
  p.wait_for_selector('#featured',state='detached')
- p.evaluate('localStorage.setItem("hush-guest-note","2")')
+ p.evaluate('localStorage.setItem("opennote-guest-note","2")')
  p.reload()
  p.click('#addNote')
  assert p.locator('.row').count()==4

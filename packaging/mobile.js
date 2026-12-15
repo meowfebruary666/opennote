@@ -44,7 +44,7 @@ async function lyrics(q){
  const text=row?.syncedLyrics||row?.plainLyrics;
  return text&&text.length<=64000?{text,timed:!!row.syncedLyrics,id:row.id}:null;
 }
-window.hushMobile=async(path,data)=>{
+window.opennoteMobile=async(path,data)=>{
  if(path==='me')return {me:null};
  if(path==='portrait')return {portrait:null};
  if(path==='lyrics')return {lyrics:await lyrics(data)};
@@ -52,5 +52,5 @@ window.hushMobile=async(path,data)=>{
    try{return await catalog(data.term)}
    catch(error){throw Error(error.message?.startsWith('use an apple')?error.message:'check your connection or try another search.')}
  }
- throw Error('this action requires the web version of hush.');
+ throw Error('this action requires the web version of opennote.');
 };

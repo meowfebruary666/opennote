@@ -13,9 +13,9 @@ run('python3', 'packaging/bundle.py')
 Path('dist').mkdir(exist_ok=True)
 root = Path('build/ios')
 shutil.rmtree(root/'Payload',ignore_errors=True)
-app = root/'Payload/Hush.app'
+app = root/'Payload/Opennote.app'
 app.mkdir(parents=True, exist_ok=True)
-binary = app/'Hush'
+binary = app/'Opennote'
 source = 'packaging/ios/main.m'
 if platform.system() == 'Darwin':
     run('xcrun', '--sdk','iphoneos','clang','-arch','arm64','-miphoneos-version-min=16.0',
@@ -57,11 +57,11 @@ binary.chmod(0o755)
 for size,scale in [(120,2),(180,3)]:
     icon = app/f'Icon60@{scale}x.png'
     if platform.system() == 'Darwin':
-        run('sips', '-z', str(size), str(size), 'public/hush-512.png','--out',icon)
+        run('sips', '-z', str(size), str(size), 'public/opennote-512.png','--out',icon)
     else:
-        run('convert','public/hush-512.png','-resize',str(size),icon)
-info = dict(CFBundleName='hush', CFBundleDisplayName='hush',
-    CFBundleExecutable='Hush',CFBundleIdentifier='app.hush.notes',
+        run('convert','public/opennote-512.png','-resize',str(size),icon)
+info = dict(CFBundleName='opennote', CFBundleDisplayName='opennote',
+    CFBundleExecutable='Opennote',CFBundleIdentifier='app.opennote.notes',
     CFBundleShortVersionString='1.0.0',CFBundleVersion='1',CFBundlePackageType='APPL',
     CFBundleInfoDictionaryVersion='6.0',CFBundleDevelopmentRegion='en',LSRequiresIPhoneOS=True,
     UIDeviceFamily=[1],MinimumOSVersion='16.0',UILaunchScreen={},UIUserInterfaceStyle='Dark',
@@ -71,7 +71,7 @@ info = dict(CFBundleName='hush', CFBundleDisplayName='hush',
             'UIWindowSceneSessionRoleApplication': [{
                 'UISceneConfigurationName':'main',
                 'UISceneClassName':'UIWindowScene',
-                'UISceneDelegateClassName':'HushSceneDelegate'
+                'UISceneDelegateClassName':'OpennoteSceneDelegate'
             }]
         }
     },
@@ -79,7 +79,7 @@ info = dict(CFBundleName='hush', CFBundleDisplayName='hush',
     CFBundleIcons={'CFBundlePrimaryIcon':{'CFBundleIconFiles':['Icon60']}})
 (app/'Info.plist').write_bytes(plistlib.dumps(info))
 shutil.copytree('build/web',app,dirs_exist_ok=True)
-with zipfile.ZipFile('dist/hush-unsigned.ipa','w',zipfile.ZIP_DEFLATED) as archive:
+with zipfile.ZipFile('dist/opennote.ipa','w',zipfile.ZIP_DEFLATED) as archive:
     for file in app.rglob('*'):
         if file.is_file():
             archive.write(file,file.relative_to(root))

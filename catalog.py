@@ -39,7 +39,7 @@ def read(url, *, token=None):
     if not slots.acquire(False):
         raise HTTPException(503, 'please retry in a moment.')
     try:
-        req = Request(url, headers={'Accept-Language': 'en-US','User-Agent':'hush music player/1.0'})
+        req = Request(url, headers={'Accept-Language': 'en-US','User-Agent':'opennote music player/1.0'})
         if token:
             if urlsplit(url).netloc != 'api.music.apple.com' or not url.startswith('https://'):
                 raise ValueError('unexpected API host')

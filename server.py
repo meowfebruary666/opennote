@@ -1,4 +1,4 @@
-"""Run with python server.py. Set HUSH_DB to change the database location."""
+"""Run with python server.py. Set OPENNOTE_DB to change the database location."""
 import hashlib
 import json
 import hmac
@@ -20,10 +20,10 @@ import uvicorn
 from catalog import router as catalog_router, lookup
 
 root = Path(__file__).parent.resolve()
-dbfile = Path(os.getenv("HUSH_DB", Path.home()/".hush"/"accounts.sqlite3"))
+dbfile = Path(os.getenv("OPENNOTE_DB", Path.home()/".opennote"/"accounts.sqlite3"))
 dbfile.parent.mkdir(exist_ok=True, mode=0o700, parents=True)
 dbfile.touch(mode=0o600,exist_ok=True)
-cookie = "hush_session"
+cookie = "opennote_session"
 app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 app.include_router(catalog_router)
 lock = Lock()
@@ -71,7 +71,7 @@ async def protect(req:Request, call_next):
     api = req.url.path.startswith('/music/api/')
     if api and req.method == 'POST':
         # Simple HTML forms cannot supply this header. CORS is disabled.
-        if (req.headers.get('x-hush')!='1' or req.headers.get('sec-fetch-site','same-origin')!='same-origin'
+        if (req.headers.get('x-opennote')!='1' or req.headers.get('sec-fetch-site','same-origin')!='same-origin'
             or req.headers.get('content-type','').split(';')[0]!='application/json'):
             return JSONResponse({'detail':'invalid request'},403)
         if not req.headers.get('content-length','').isdigit() or int(req.headers['content-length'])>4096:
@@ -267,7 +267,7 @@ def leave(req:Request,action:str):
 def music():
     return RedirectResponse('/music/')
 
-app.mount('/music',StaticFiles(directory=root/'public',html=True),name='hush')
+app.mount('/music',StaticFiles(directory=root/'public',html=True),name='opennote')
 
 @app.get('/')
 def home():

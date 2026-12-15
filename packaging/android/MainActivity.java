@@ -1,4 +1,4 @@
-package app.hush.notes;
+package app.opennote.notes;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -81,8 +81,7 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest request) {
                 Uri u=request.getUrl();
                 if ("https".equals(u.getScheme()) && ("music.apple.com".equals(u.getHost()) ||
-                    "lrclib.net".equals(u.getHost()) ||
-                    "hush-music-notes-xv5bm.outgoingguild6.chatgpt.site".equals(u.getHost()))) {
+                    "lrclib.net".equals(u.getHost()))) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW,u)); }
                     catch (android.content.ActivityNotFoundException ignored) {}
                 }

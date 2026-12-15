@@ -9,7 +9,7 @@ shutil.rmtree(root, ignore_errors=True)
 root.mkdir(parents=True)
 for name in ['avatars','fonts','covers']:
     shutil.copytree(Path('public')/name,root/name)
-for name in ['style.css','hush-192.png','logo.svg']:
+for name in ['style.css','opennote-192.png','logo.svg']:
     shutil.copyfile(Path('public')/name,root/name)
 shutil.copyfile('public/vendor/licenses.txt',root/'licenses.txt')
 policy = ("default-src 'none'; script-src 'self' file:; worker-src blob:; style-src 'self' file: 'unsafe-inline'; "

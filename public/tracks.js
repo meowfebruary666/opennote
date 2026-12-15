@@ -14,7 +14,7 @@ export function lyrics(text,external=false){
 }
 export async function library(method,key,data){
  const db=await new Promise((ok,no)=>{
-  const req=indexedDB.open('hush-local',1);
+  const req=indexedDB.open('opennote-local',1);
   req.onupgradeneeded=()=>req.result.createObjectStore('music');
   req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error);
  });
