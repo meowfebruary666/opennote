@@ -258,6 +258,12 @@ def lyric_lookup(recording, artist, title, album, duration, hour):
             words = row.get('lyricsfile')
             if row.get('syncedLyrics') and isinstance(words, str) and len(words)<=250000:
                 result['words'] = words
+            if not recording and row.get('syncedLyrics'):
+                alternatives = [r for r in matches if r.get('hasWordSync')
+                                and isinstance(r.get('lyricsfile'), str) and len(r['lyricsfile'])<=250000
+                                and r['lyricsfile']!=words and abs(r['duration']-row['duration'])<=3]
+                if alternatives:
+                    result['alternate'] = min(alternatives, key=lambda r: abs(r['duration']-row['duration']))['lyricsfile']
             return result
     except (ValueError, KeyError, TypeError, AttributeError):
         return None

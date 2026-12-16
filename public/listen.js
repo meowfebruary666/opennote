@@ -1,21 +1,39 @@
-// Only use a public Apple clip. Never record the microphone or read an import.
-async function decode(src,signal){
- const url=new URL(src);
- if(url.origin!=='https://audio-ssl.itunes.apple.com'||!url.pathname.startsWith('/itunes-assets/')||
-    !url.pathname.endsWith('.m4a'))return;
- const r=await fetch(url,{signal,credentials:'omit',redirect:'error'});
- if(!r.ok||Number(r.headers.get('content-length'))>4e6)return;
- const data=await r.arrayBuffer();
- if(signal.aborted||data.byteLength>4e6)return;
+// Only a public Apple clip or the file selected by the listener is decoded.
+// The speech recognizer only accepts public previews.
+let last;
+export async function decodeTrack(track,signal){
+ if(!globalThis.OfflineAudioContext)return;
+ if(track.preview&&last&&last.src===track.src)return last;
+ let data;
+ if(track.file instanceof Blob&&!track.preview){
+   data=await track.file.arrayBuffer();
+ }else if(track.preview&&!track.file&&track.src){
+   const url=new URL(track.src);
+   if(url.origin!=='https://audio-ssl.itunes.apple.com'||!url.pathname.startsWith('/itunes-assets/')||
+      !url.pathname.endsWith('.m4a'))return;
+   const r=await fetch(url,{signal,credentials:'omit',redirect:'error'});
+   if(!r.ok||Number(r.headers.get('content-length'))>4e6)return;
+   data=await r.arrayBuffer();
+   if(data.byteLength>4e6)return;
+ }else return;
+ signal.throwIfAborted();
  const ctx=new OfflineAudioContext(1,16000,16000);
  const audio=await ctx.decodeAudioData(data);
- if(audio.duration<5||audio.duration>35)return;
- const mono=new Float32Array(Math.min(audio.length,480000));
- for(let k=0;k<audio.numberOfChannels;k++){
-   const channel=audio.getChannelData(k);
-   for(let i=0;i<mono.length;i++)mono[i]+=channel[i]/audio.numberOfChannels;
- }
- return mono;
+ signal.throwIfAborted();
+ if(track.preview&&(audio.duration<5||audio.duration>35))return;
+ const left=audio.getChannelData(0);
+ const right=audio.numberOfChannels>1?audio.getChannelData(1):null;
+ const mid=new Float32Array(track.preview?Math.min(audio.length,480000):audio.length);
+ const side=right?new Float32Array(mid.length):null;
+ if(right){
+   for(let i=0;i<mid.length;i++){
+     mid[i]=(left[i]+right[i])*.5;
+     side[i]=(left[i]-right[i])*.5;
+   }
+ }else mid.set(left.subarray(0,mid.length));
+ const result={mid,side};
+ if(track.preview)last={src:track.src,...result};
+ return result;
 }
 
 async function bundledWeights(signal){
@@ -51,7 +69,7 @@ export function hasTranscript(track){return recent.has(track.src)}
 export async function recognize(track,signal){
  if(!track.preview||track.file||!track.src||!globalThis.Worker||!globalThis.OfflineAudioContext)return;
  if(recent.has(track.src))return recent.get(track.src);
- const samples=await decode(track.src,signal);
+ const samples=(await decodeTrack(track,signal))?.mid.slice();
  if(!samples||signal.aborted)return;
  const weights=window.opennoteMobile?await bundledWeights(signal):null;
  if(signal.aborted)return;

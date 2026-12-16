@@ -19,41 +19,7 @@ export function recording(track){
  return track.preview&&clip&&track.src?.split('?')[0].endsWith('/mzaf_'+clip[2]+'.plus.aac.p.m4a')?clip:null;
 }
 
-// Read only the provider's plain word/start fields. Ignore other YAML
-// constructs, and keep the original LRC whenever the two texts disagree.
-export function wordTimes(lines,file){
- if(typeof file!=='string'||file.length>250000)return;
- let cue=null,words=[],end,label;
- const finish=()=>{
-   if(!cue)return;
-   if(words.length?words.map(w=>w.value).join(' ')!==cue.text:label!==cue.text)return;
-   if(end>cue.time&&end<=cue.time+45)cue.end=end;
-   if(!words.length||cue.words)return;
-   if(words.some((w,i)=>w.at<cue.time-.15||(i&&w.at<words[i-1].at)||w.at>cue.time+45))return;
-   cue.words=words.map((w,i)=>({...w,end:words[i+1]?.at??cue.end??null}));
- };
- const byTime=new Map(lines.map(l=>[Math.round(l.time*100),l]));
- const data=file.split(/\r?\n/);
- for(let i=0;i<data.length;i++){
-   const line=data[i];
-   if(line.startsWith('- text:')){
-     finish();words=[];
-     label=line.slice(7).trim().toLowerCase().replace(/^'(.*)'$/,'$1').replaceAll("''","'");
-     const stamp=Number(data[i+1]?.match(/^  start_ms: (\d+)$/)?.[1]);
-     end=Number(data[i+2]?.match(/^  end_ms: (\d+)$/)?.[1])/1000;
-     const tick=Math.round(stamp/10);
-     cue=byTime.get(tick);
-     for(let delta=1;delta<=14&&!cue;delta++)cue=byTime.get(tick+delta)??byTime.get(tick-delta);
-   }else if(cue&&line.startsWith('  - text: ')){
-     let value=line.slice(10).trim();
-     if(value.startsWith("'")&&value.endsWith("'"))value=value.slice(1,-1).replaceAll("''","'");
-     else if(value.startsWith('"')&&value.endsWith('"'))value=value.slice(1,-1);
-     const at=Number(data[i+1]?.match(/^    start_ms: (\d+)$/)?.[1])/1000;
-     if(Number.isFinite(at))words.push({value:value.trim().toLowerCase(),at});
-   }
- }
- finish();
-}
+export {wordTimes} from './word-cues.js';
 
 // The call and response are sung at different times on this clip, but
 // the provider prints them together. Split the backing part at its entrance.

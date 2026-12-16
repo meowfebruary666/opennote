@@ -4,12 +4,14 @@ const normalize=s=>s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g,'');
 const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
 function heardWords(tokens){
  const words=[];
- for(const [at,end,text] of tokens){
+ for(const [at,end,text,confidence] of tokens){
    if(!Number.isFinite(at)||at<0||at>=30||end<at)continue;
    const key=normalize(text);
    if(!key)continue;
-   if(words.length&&!/^\s/.test(text))words.at(-1).key+=key;
-   else words.push({key,at});
+   if(words.length&&!/^\s/.test(text)){
+     words.at(-1).key+=key;
+     words.at(-1).end=end;
+   }else words.push({key,at,end,confidence});
  }
  return words;
 }
@@ -55,7 +57,7 @@ export function matchPreview(lines,timed,tokens){
      if(scores[k]===scores[k-1]-2){k--;continue}
      if(scores[k]===scores[k-width]-2){k-=width;continue}
      const word=script[Math.floor(k/width)-1],sample=heard[k%width-1];
-     if(word.key===sample.key)pairs.push({...word,t:sample.at,diff:word.at-sample.at});
+     if(word.key===sample.key)pairs.push({...word,t:sample.at,end:sample.end,confidence:sample.confidence,diff:word.at-sample.at});
      k-=width+1;
    }
    pairs.reverse();
@@ -81,7 +83,9 @@ export function matchPreview(lines,timed,tokens){
    winner={score,offset,rows,pairs};
  }
  if(!winner)return null;
- if(timed)return {offset:winner.offset};
+ const anchors=winner.pairs.filter(p=>p.confidence>=.65&&p.end>p.t&&p.end-p.t<3)
+   .map(p=>({index:p.index,word:p.i,at:p.t,end:p.end}));
+ if(timed)return {offset:winner.offset,anchors};
  const cues=[];
  for(const i of winner.rows){
    const hits=winner.pairs.filter(p=>p.index===i);
@@ -89,7 +93,7 @@ export function matchPreview(lines,timed,tokens){
    const t=Math.max(0,hits[0].t-.32*hits[0].i);
    if(!cues.length||t>cues.at(-1)[1]+.3)cues.push([i,t]);
  }
- return cues.length>=2?{cues}:null;
+ return cues.length>=2?{cues,anchors}:null;
 }
 
 // When a full song cannot be placed, keep only short, well-supported phrases

@@ -43,6 +43,10 @@ temp=Path('build/client')
 temp.mkdir(exist_ok=True)
 for path in Path('public').glob('*.js'):
     source=path.read_text()
+    if path.name=='sync.js':
+        worker=bundle('public/pulse-worker.js')
+        source='const pulseWorker=URL.createObjectURL(new Blob(['+json.dumps(worker)+'],{type:"text/javascript"}));\n'+source
+        source=source.replace("new URL('./pulse-worker.js',import.meta.url),{type:'module'}","pulseWorker")
     if path.name=='listen.js':
         worker=Path('public/vendor/recognizer.js').read_text()+'\n'+Path('public/listen-worker.js').read_text()
         source='const listenWorker=URL.createObjectURL(new Blob(['+json.dumps(worker)+'],{type:"text/javascript"}));\n'+source

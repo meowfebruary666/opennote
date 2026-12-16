@@ -12,16 +12,18 @@ export function timedLines(lines,offset,duration){
    if(Number.isFinite(line.end))cue.end=line.end-offset;
    if(line.words){
      cue.words=line.words.map(w=>({...w,at:w.at-offset,end:w.end==null?null:w.end-offset}));
-     if(cue.time<0&&cue.words.some(w=>w.at>=0)){
-       cue.words=cue.words.filter(w=>w.end==null||w.end>0);
-       cue.text=cue.words.map(w=>w.value).join(' ');
+     const audible=cue.words.filter(w=>w.at<duration&&(w.end==null||w.end>0));
+     if(audible.length!==cue.words.length){
+       const separator=cue.words.map(w=>w.value).join('')===line.text?'':' ';
+       cue.words=audible;
+       cue.text=audible.map(w=>w.value).join(separator);
      }
    }
    return cue;
  });
  const first=shifted.findLastIndex(l=>l.time<=0);
  const start=first>=0&&(shifted[first].time>=-6||shifted[first].end>0||shifted[first].words?.at(-1)?.end>0)?first:first+1;
- return shifted.slice(start).filter(line=>line.time<duration&&(line.end==null||line.end>0));
+ return shifted.slice(start).filter(line=>line.text&&line.time<duration&&(line.end==null||line.end>0));
 }
 
 function timingKey(track,caption){
@@ -75,7 +77,9 @@ export function adjustTiming(track,caption,seconds){
  caption.offset=next;
  if(reset){
    caption.approximate=caption.originalApproximate;
-   if(caption.partial)for(const line of caption.lines)delete line.time;
+   if(caption.partial)for(const line of caption.lines){
+     delete line.time;delete line.anchors;delete line.words;delete line.estimated;
+   }
    try{localStorage.removeItem(timingKey(track,caption))}catch{}
  }else if(caption.source!=='audio')save(track,caption);
  return true;
@@ -113,6 +117,7 @@ export async function fetchCaption(track,request){
  if(timed){
    if(!measured)wordTimes(lines,words);
    if(clip?.[0]===result.id)lines=separateVocals(lines,result.id);
+   if(!measured&&result.alternate)wordTimes(lines,result.alternate,true);
  }else if(partial){
    // A plain transcript has no timeline. Only show lines we have heard.
    lines=lines.map(({text})=>({text}));
@@ -147,6 +152,11 @@ export function alignPreview(track,caption,tokens){
    caption.offset=match.offset;
    caption.approximate=false;
  }
+ for(const {index,word,at,end} of match.anchors){
+   const line=caption.lines[index];
+   if(!line||line.words||!Number.isFinite(line.time))continue;
+   (line.anchors??=[]).push({word,at:at+caption.offset,end:end+caption.offset});
+ }
  save(track,caption);
  return true;
 }
@@ -159,6 +169,11 @@ export function lineAt(track,caption,index,t){
      if((i<index&&row.time>=t+caption.offset)||(i>index&&row.time<=t+caption.offset))delete row.time;
    }
    caption.offset??=0;
+   const delta=t+caption.offset-line.time;
+   if(Number.isFinite(delta)){
+     for(const w of line.words||[]){w.at+=delta;w.end+=delta}
+     for(const a of line.anchors||[]){a.at+=delta;a.end+=delta}
+   }
    line.time=t+caption.offset;
  }else{
    caption.offset=line.time-t;

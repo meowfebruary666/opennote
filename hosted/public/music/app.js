@@ -1,3 +1,4 @@
+import {syncWords} from './sync.js';
 import {verificationForm} from './verification.js';
 import {badges} from './badges.js';
 import {displayName,signupName,guestName} from './display.js';
@@ -408,16 +409,21 @@ function updateSheet(){
  if(dialog.open&&dialog.dataset.sheet==='lyrics')lyricSheet();
 }
 async function matchAudio(track,version){
- if(!track.preview||!caption||caption.offset!=null||listening)return;
+ if(!caption||listening||caption.wordsChecked||(!track.preview&&caption.offset==null))return;
  const target=caption;
  target.checked=true;
  const controller=listening=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),60000);
  textMode();
  try{
-   const tokens=await recognize(track,controller.signal);
-   if(current===track&&version===playId&&target===caption&&!controller.signal.aborted){
-     alignPreview(track,target,tokens);
+   if(target.offset==null){
+     const tokens=await recognize(track,controller.signal);
+     if(current!==track||version!==playId||target!==caption||controller.signal.aborted)return;
+     if(alignPreview(track,target,tokens))displayCaption();
+   }
+   if(target.offset!=null){
+     await syncWords(track,target,request,controller.signal);
+     target.wordsChecked=true;
    }
  }catch{
    // Unsupported codecs, unavailable speech data and cancellation use the picker.
@@ -554,8 +560,8 @@ function closePlayer(){
 }
 let cues=[];
 function syncLyrics(t){
- if(reduced.matches)return;
  if(!displayLines.length){
+   if(reduced.matches)return;
    // Phase follows playback, so pausing and seeking also stop or move the type.
    const phase=t*current.bpm*Math.PI/120;
    for(const [i,{word}] of cues.entries()){
@@ -565,7 +571,7 @@ function syncLyrics(t){
    return;
  }
  for(const {word,at,until} of cues){
-   const f=Math.min(1,Math.max(0,(t-at)/(until-at)));
+   const f=reduced.matches?Number(t>=at):Math.min(1,Math.max(0,(t-at)/(until-at)));
    const fill=Math.round(f*100);
    if(word._fill===fill)continue;
    word._fill=fill;
@@ -584,6 +590,7 @@ function syncPrompt(){
    const state=listening?'checking this preview… ':audio.paused&&!audio.currentTime&&!caption?.checked?'play to check this preview. ':'no clear match. ';
    return state+'tap the line you hear.'+(caption.partial?' this song has no timestamps. tap each line as it starts.':'');
  }
+ if(caption.estimated)return 'word timing estimated from the audio. tap the line you hear to adjust.';
  if(caption.partial)return 'only matched lines are timed. tap a line as it starts to add or correct it.';
  if(caption.approximate)return 'approximate timing · tap the line you hear to adjust.';
  return 'tap the line you hear to match the timing.';
@@ -610,9 +617,10 @@ function lyricSheet(){
      const button=document.createElement('button');
      button.textContent=label;
      button.onclick=()=>{
+       stopListening();
        if(!adjustTiming(track,caption,step)){toast('choose a line within this clip.');return}
        showLyrics=true;displayCaption();
-       if(caption.offset==null){lyricSheet();return}
+       if(caption.offset==null){caption.wordsChecked=false;lyricSheet();return}
        status();
      };
      controls.append(button);
@@ -710,15 +718,17 @@ function tick(){
    const words=stamps?stamps.map(w=>w.value):phrase.split(/\s+/);
    const until=lines[n]?.end??lines[n+1]?.time??len;
    cues=[];
-   // Only animate individual words with actual word timestamps.
-   box.classList.toggle('still',!stamps||reduced.matches);
+   // Word cues use the same playback clock as the active line.
+   box.classList.toggle('still',!stamps);
+   const space=words.join('')!==phrase;
    words.forEach((value,i)=>{
      const word=document.createElement('span');word.textContent=value;
      word.style.setProperty('--lag',Math.min(i*.04,.28)*60/current.bpm+'s');
      const stamp=stamps?.[i];
      if(stamp)cues.push({word,at:stamp.at,until:Math.max(stamp.at+.01,stamp.end??until)});
      else if(!lines.length)cues.push({word});
-     box.append(word,' ');
+     box.append(word);
+     if(i+1<words.length&&space)box.append(' ');
    });
    const follow=$('#lyrics p');
    const next=n>=0&&(!lines[n].end||lines[n+1]?.time-lines[n].end<1)?lines[n+1]?.text:null;
@@ -736,7 +746,7 @@ function playback(){
 audio.onpause=playback;
 audio.onplay=()=>{
  playback();
- if(current&&caption?.offset===null&&!caption.checked){matchAudio(current,playId);updateSheet()}
+ if(current&&caption&&!caption.checked){matchAudio(current,playId);updateSheet()}
 };audio.onloadedmetadata=tick;
 audio.onseeking=audio.onseeked=audio.onratechange=audio.ontimeupdate=tick;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current)tick()});

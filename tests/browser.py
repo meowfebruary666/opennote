@@ -241,7 +241,12 @@ with sync_playwright() as pw:
  p.wait_for_selector('.remove',state='detached')
  leave(p)
  def trackLyrics(route):
-  recording=route.request.post_data_json['recording']
+  query=route.request.post_data_json
+  if 'recording' not in query:
+   assert query['artist'] and query['title'] and 'file' not in query
+   words="- text: first cue\n  start_ms: 30050\n  end_ms: 32000\n  words:\n  - text: first\n    start_ms: 30050\n  - text: cue\n    start_ms: 31100"
+   return route.fulfill(json={'lyrics':dict(id=8,timed=True,text='[00:30.05]first cue',alternate=words)})
+  recording=query['recording']
   offset={34274747:30.05,571255:44.7,303911:153,33984:29.8}[recording]
   def mark(t):return f'[{int(t//60):02d}:{t%60:05.2f}]'
   text=mark(offset)+'first cue\n'+mark(offset+2)+'second cue'
@@ -258,6 +263,7 @@ with sync_playwright() as pw:
   img.clientWidth>=innerWidth && img.clientHeight>=innerHeight && img.offsetLeft>=-4""")
  p.click('#toggle')
  p.wait_for_function('()=>document.querySelector("audio").currentTime>0.1')
+ p.wait_for_selector('#lyrics h2:not(.still) span')
  p.evaluate('document.querySelector("audio").currentTime=4')
  p.wait_for_function('()=>document.querySelector("#lyrics h2").innerText.trim()==="second cue"')
  p.set_viewport_size(dict(width=1200,height=800))
