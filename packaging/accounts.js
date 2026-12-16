@@ -39,7 +39,7 @@ function signedIn(){
  if(!active)throw Error('log in again to continue.');
  return active;
 }
-async function authenticate({name,password,signup,accepted,avatar,noteText,apple,photo}){
+async function authenticate({name,display,password,signup,accepted,avatar,noteText,apple,photo}){
  name=name.trim().toLowerCase();
  if(!/^[a-z0-9_]{3,20}$/.test(name))throw Error('use 3–20 letters, numbers or underscores.');
  if(password.length<10||password.length>128)throw Error('use 10–128 characters for your password.');
@@ -52,7 +52,7 @@ async function authenticate({name,password,signup,accepted,avatar,noteText,apple
  const key=await cipher(secret);
  const account={name,key,salt};
  if(signup){
-   account.profile={name,avatar,noteText,apple,photo,display:'',library:encode(random(18)),sharing:false,updates:false,email:'',song:0};
+   account.profile={name,avatar,noteText,apple,photo,display,library:encode(random(18)),sharing:false,updates:false,email:'',song:0};
    const saved=await seal(account,account.profile);
    if(read(name))throw Error('that username is already on this device.');
    localStorage.setItem(profileKey(name),saved);

@@ -14,6 +14,10 @@ const id=n=>Number.isSafeInteger(n)&&n>0&&n<1e12;
 const username=n=>typeof n==='string'&&/^[a-z0-9_]{3,20}$/.test(n);
 const matchAvatar=n=>Number.isInteger(n)&&n>=0&&n<=5;
 const stale='profile changed. reload opennote before saving again.';
+function displayName(value){
+ check(typeof value==='string'&&value.length<=24&&/^[\p{L}\p{N} .’'_-]*$/u.test(value),'check your display name.');
+ return value.trim().toLowerCase();
+}
 function noteText(text){
  check(typeof text==='string');
  const clean=text.trim().toLowerCase();
@@ -157,11 +161,11 @@ async function api(req,env,route){
  check(uid,'sign in to continue.',401);
  const me=await profile();
  if(route==='auth'){
-  fields(p,['name','accepted','avatar','appleId','noteText']);
+  fields(p,['name','accepted','avatar','appleId','noteText','display']);
   check(!me&&p.accepted===true&&username(p.name),'choose a username and accept the terms.');
   check(matchAvatar(p.avatar));
-  const result=await sql('INSERT OR IGNORE INTO profiles(uid,name,avatar,library,apple,note_text) VALUES (?,?,?,?,?,?)',
-    uid,p.name,p.avatar,crypto.randomUUID(),selection(p.appleId),noteText(p.noteText??'')).run();
+  const result=await sql('INSERT OR IGNORE INTO profiles(uid,name,avatar,library,apple,note_text,display) VALUES (?,?,?,?,?,?,?)',
+    uid,p.name,p.avatar,crypto.randomUUID(),selection(p.appleId),noteText(p.noteText??''),displayName(p.display??'')).run();
   check(result.meta.changes,'that name is taken.',409);
   return json(view(await profile()));
  }
@@ -175,7 +179,7 @@ async function api(req,env,route){
   check(p.revision===me.revision,stale,409);
   if('avatar' in p)check(matchAvatar(p.avatar));
   if('sharing' in p)check(typeof p.sharing==='boolean');
-  if('display' in p)check(typeof p.display==='string'&&p.display.length<=24&&/^[\p{L}\p{N} .’'_-]*$/u.test(p.display),'check your display name.');
+  if('display' in p)p.display=displayName(p.display);
   if('updates' in p||'email' in p){
    check(typeof p.updates==='boolean');
    if(p.updates)check(typeof p.email==='string'&&p.email.length<=254&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email),'check your email.');

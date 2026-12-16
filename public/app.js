@@ -1,3 +1,4 @@
+import {displayName,signupName,guestName} from './display.js';
 import {face,savedPhoto,photoPicker} from './photo.js';
 import {songInfo} from './lookup.js';
 import {fetchCaption,timedLines,lineAt} from './captions.js';
@@ -104,7 +105,7 @@ function renderNotes(){
  }
  const area=$('.notes');area.replaceChildren();
  people.forEach(({name,display,avatar,track,noteText},i)=>{
-  const person=signed?(display||name):'you';
+  const person=display||(signed?name:'you');
   if(!i){
     const actions=document.createElement('div');
     actions.className='noteActions';
@@ -144,7 +145,7 @@ function renderNotes(){
  $('#badge').hidden=!signed||!others.some(u=>u.status==='received');
 }
 function home(){
- $('#who').textContent=signed?(me.display||me.name):'';
+ $('#who').textContent=me.display||(signed?me.name:'');
  renderNotes();
 }
 const previews=[radiohead,...albums];
@@ -252,6 +253,7 @@ async function restoreGuestNote(){
  const profile=me;
  try{
    profile.noteText=localStorage.getItem('opennote-guest-text')||'';
+   profile.display=localStorage.getItem('opennote-guest-display')||'';
    const avatar=localStorage.getItem('opennote-guest-avatar');
    if(/^[0-5]$/.test(avatar))profile.avatar=Number(avatar);
    const value=localStorage.getItem('opennote-guest-note');
@@ -269,6 +271,7 @@ async function save(changes){
    me=await request('settings',{...(standalone?{apple,photo}:{}),avatar,song,noteText:changes.noteText,appleId:apple?.appleId??null,updates,sharing,email,display});
    if(!standalone)me.photo=photo;
  }else{
+   if('display' in changes)localStorage.setItem('opennote-guest-display',changes.display);
    if('noteText' in changes)localStorage.setItem('opennote-guest-text',changes.noteText);
    if('avatar' in changes)localStorage.setItem('opennote-guest-avatar',String(avatar));
    if('apple' in changes){
@@ -653,7 +656,8 @@ document.addEventListener('click',e=>{
 });
 function auth(signup){
  const label=signup?'sign up':'log in';
- modal('<h2>'+label+'</h2><form method="post"><label>username<input name="name" autocapitalize="off" autocorrect="off" autocomplete="username" required autofocus maxlength="20" minlength="3" pattern="[a-zA-Z0-9_]{3,20}" placeholder="your nickname"></label><label>password<input name="password" type="password" required autocomplete="'+(signup?'new':'current')+'-password" minlength="10" maxlength="128" placeholder="at least 10 characters"></label>'+(signup?'<label class="consent"><input type="checkbox" required name="terms"><span>i agree to the <button type="button" data-policy="terms">terms of service</button> and have read the <button type="button" data-policy="privacy">privacy policy</button>.</span></label>':'')+'<p class="error" role="alert"></p><button class="pill">'+label+'</button></form><button class="alt">'+(signup?'already joined? log in':'new here? sign up')+'</button>');
+ modal('<h2>'+label+'</h2><form method="post"><label>username<input name="name" autocapitalize="off" autocorrect="off" autocomplete="username" required autofocus maxlength="20" minlength="3" pattern="[a-zA-Z0-9_]{3,20}" placeholder="your username"></label><label>password<input name="password" type="password" required autocomplete="'+(signup?'new':'current')+'-password" minlength="10" maxlength="128" placeholder="at least 10 characters"></label>'+(signup?'<label class="consent"><input type="checkbox" required name="terms"><span>i agree to the <button type="button" data-policy="terms">terms of service</button> and have read the <button type="button" data-policy="privacy">privacy policy</button>.</span></label>':'')+'<p class="error" role="alert"></p><button class="pill">'+label+'</button></form><button class="alt">'+(signup?'already joined? log in':'new here? sign up')+'</button>');
+ if(signup)signupName($('#content form'),me.display);
  if(standalone){
    const hint=document.createElement('p');
    hint.className='hint';
@@ -665,8 +669,8 @@ function auth(signup){
   e.preventDefault();const form=e.currentTarget,fields=new FormData(form);const submit=form.querySelector('.pill');
   submit.disabled=true;
   try{
-   me=await request('auth',{...(standalone?{apple:signup?me.apple:null,photo:signup?me.photo:null}:{}),name:fields.get('name'),password:fields.get('password'),accepted:fields.has('terms'),signup,song:me.song,noteText:signup?me.noteText:'',appleId:signup?me.apple?.appleId??null:null,avatar:me.avatar});
-   signed=true;await loadLibrary();renderSession();dialog.close();showPage('home');toast(me.temporary?'signed in for now. free up storage to stay signed in.':'hello '+me.name);
+   me=await request('auth',{display:displayName(fields.get('display')||''),...(standalone?{apple:signup?me.apple:null,photo:signup?me.photo:null}:{}),name:fields.get('name'),password:fields.get('password'),accepted:fields.has('terms'),signup,song:me.song,noteText:signup?me.noteText:'',appleId:signup?me.apple?.appleId??null:null,avatar:me.avatar});
+   signed=true;await loadLibrary();renderSession();dialog.close();showPage('home');toast(me.temporary?'signed in for now. free up storage to stay signed in.':'hello '+(me.display||me.name));
   }catch(error){form.querySelector('.error').textContent=error.message}
   finally{submit.disabled=false}
  };
@@ -699,7 +703,7 @@ function renderFriends(){
 }
 function profile(){
  const section=$('#settings');
- section.innerHTML='<div class="account"><button type="button" class="face" id="photoButton" aria-label="choose profile photo"></button><div><strong>'+escapeHtml(me.name)+'</strong><small>'+(signed?'your profile':'guest profile')+'</small></div><button class="text" id="change">change song</button></div><div class="photoTools"><input id="photoFile" type="file" accept="image/*" hidden><button class="text" id="editPhoto">add photo</button><button class="text" id="clearPhoto" hidden>remove</button></div><small id="photoStatus" role="status"></small>';
+ section.innerHTML='<div class="account"><button type="button" class="face" id="photoButton" aria-label="choose profile photo"></button><div><strong>'+escapeHtml(me.display||me.name)+'</strong><small>'+(signed?'@'+escapeHtml(me.name):'guest profile')+'</small></div><button class="text" id="change">change song</button></div><div class="photoTools"><input id="photoFile" type="file" accept="image/*" hidden><button class="text" id="editPhoto">add photo</button><button class="text" id="clearPhoto" hidden>remove</button></div><small id="photoStatus" role="status"></small>';
  const owner=localKey();
  photoPicker(section,me,modal,async photo=>{
    if(owner!==localKey())return;
@@ -708,6 +712,10 @@ function profile(){
    if(owner===localKey())me.photo=photo;
  });
  $('#change').onclick=()=>showPage('music');
+ if(!signed)guestName(section,me.display,async display=>{
+   await save({display});
+   profile();toast('changes saved');
+ });
  const artwork=document.createElement('label');
  artwork.className='option';
  artwork.innerHTML='<span>find portrait art for all imports<small>search apple music by artist and album or song title when you play an imported track. files stay on this device.</small></span><input type="checkbox" class="switch" id="onlineArt">';
@@ -725,13 +733,13 @@ function profile(){
    if(standalone)form.querySelector('small').textContent='create an account on this device.';
    form.querySelector('.pill').onclick=()=>auth(true);return;
  }
- form.innerHTML='<label class="display">display name<input id="display" autocapitalize="off" type="text" maxlength="24" placeholder="'+escapeHtml(me.name)+'"><small>leave blank to show your username instead.</small></label><label class="option"><span>share my note<small>'+(localNote?'choose a catalog song to share a note.':'show my song and text to accepted friends.')+'</small></span><input class="switch" type="checkbox" id="sharing"></label><label class="option"><span>email updates<small>optional news about new music. no emails are sent in this preview.</small></span><input type="checkbox" class="switch" id="updates"></label><input id="email" placeholder="email address" aria-label="email address" type="email" maxlength="254"><p class="error" role="alert"></p><div class="actions"><button class="pill">save changes</button><button type="button" id="logout">log out</button><button class="danger" type="button" id="delete">delete account</button></div>'+policyLinks;
+ form.innerHTML='<label class="display">display name<input id="display" autocomplete="nickname" autocapitalize="off" type="text" maxlength="24" placeholder="'+escapeHtml(me.name)+'"><small>leave blank to show your username instead.</small></label><label class="option"><span>share my note<small>'+(localNote?'choose a catalog song to share a note.':'show my song and text to accepted friends.')+'</small></span><input class="switch" type="checkbox" id="sharing"></label><label class="option"><span>email updates<small>optional news about new music. no emails are sent in this preview.</small></span><input type="checkbox" class="switch" id="updates"></label><input id="email" placeholder="email address" aria-label="email address" type="email" maxlength="254"><p class="error" role="alert"></p><div class="actions"><button class="pill">save changes</button><button type="button" id="logout">log out</button><button class="danger" type="button" id="delete">delete account</button></div>'+policyLinks;
  $('#display').value=me.display;
  if(standalone){
    form.querySelectorAll('.option,#email').forEach(el=>el.remove());
    form.onsubmit=async e=>{
      e.preventDefault();
-     try{await save({display:$('#display').value.trim().toLowerCase()});profile();toast('changes saved')}
+     try{await save({display:displayName($('#display').value)});profile();toast('changes saved')}
      catch(error){form.querySelector('.error').textContent=error.message}
    };
    accountActions();
@@ -758,7 +766,7 @@ function profile(){
  $('#updates').onchange();
  form.onsubmit=async e=>{
   e.preventDefault();
-  try{await save({display:$('#display').value.trim().toLowerCase(),email:$('#email').value,sharing:$('#sharing').checked,updates:$('#updates').checked});profile();toast('changes saved')}
+  try{await save({display:displayName($('#display').value),email:$('#email').value,sharing:$('#sharing').checked,updates:$('#updates').checked});profile();toast('changes saved')}
   catch(error){form.querySelector('.error').textContent=error.message}
  };
  accountActions();

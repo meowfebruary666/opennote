@@ -171,6 +171,7 @@ header{justify-content:flex-end;min-height:calc(65px + env(safe-area-inset-top))
 .pill:hover{background:#e2dee7}
 main{padding-top:clamp(35px,8.5svh,112px)}
 h1.greeting{display:block;font:700 clamp(28px,4.1vw,43px)/1.16 dm,sans-serif;letter-spacing:-.05em}
+#who{overflow-wrap:anywhere}
 #who:not(:empty)::before{content:" "}
 #addNote{align-self:flex-start;display:flex;align-items:center;gap:12px;font-size:clamp(17px,2.4vw,21px);color:var(--dim);min-height:44px}
 #addNote span{background:var(--surface);width:38px;height:38px;display:grid;place-items:center;border-radius:50%;color:white;transition:background .2s}

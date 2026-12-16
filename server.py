@@ -99,6 +99,7 @@ class Preferences(BaseModel):
 class Credentials(BaseModel):
     model_config = ConfigDict(extra='forbid',strict=True)
     name: str = Field(max_length=20)
+    display: str = Field(default='',max_length=24)
     password: str = Field(max_length=128)
     signup: bool
     avatar: int = Field(ge=0,le=5)
@@ -195,6 +196,12 @@ def connect_friend(req:Request, action:FriendAction):
             db.execute('DELETE FROM friends WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)',(other,uid,uid,other))
         return contacts(db,uid)
 
+def display_name(value):
+    display=value.strip().lower()
+    if display and (len(display)>24 or not re.fullmatch(r"[\w .’'-]+",display)):
+        raise HTTPException(400,'use letters, numbers, spaces or simple punctuation for your display name.')
+    return display
+
 @app.post('/music/api/auth')
 def auth(req:Request, credentials:Credentials):
     name=credentials.name.strip().lower()
@@ -218,8 +225,8 @@ def auth(req:Request, credentials:Credentials):
         if credentials.signup:
             apple = apple_note(credentials.appleId)
             try:
-                db.execute('INSERT INTO profiles (name,salt,verifier,avatar,song,apple,note_text) VALUES(?,?,?,?,?,?,?)',
-                           (name,salt,check,credentials.avatar,credentials.song,apple,note_text(credentials.noteText)))
+                db.execute('INSERT INTO profiles (name,salt,verifier,avatar,song,apple,note_text,display) VALUES(?,?,?,?,?,?,?,?)',
+                           (name,salt,check,credentials.avatar,credentials.song,apple,note_text(credentials.noteText),display_name(credentials.display)))
             except sqlite3.IntegrityError:
                 raise HTTPException(409,'that username is taken.')
             row=db.execute('SELECT * FROM profiles WHERE name=?',(name,)).fetchone()
@@ -235,9 +242,7 @@ def auth(req:Request, credentials:Credentials):
 
 @app.post('/music/api/settings')
 def settings(req:Request,p:Preferences):
-    display=p.display.strip().lower()
-    if display and (len(display)>24 or not re.fullmatch(r"[\w .’'-]+",display)):
-        raise HTTPException(400,'use letters, numbers, spaces or simple punctuation for your display name.')
+    display=display_name(p.display)
     if p.updates and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',p.email):
         raise HTTPException(400,'enter a valid email address.')
     with closing(connect()) as db, db:
