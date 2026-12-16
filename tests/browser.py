@@ -242,7 +242,7 @@ with sync_playwright() as pw:
  leave(p)
  def trackLyrics(route):
   recording=route.request.post_data_json['recording']
-  offset={34274747:30.05,571255:44.7,303911:77.35,33984:29.8}[recording]
+  offset={34274747:30.05,571255:44.7,303911:153,33984:29.8}[recording]
   def mark(t):return f'[{int(t//60):02d}:{t%60:05.2f}]'
   text=mark(offset)+'first cue\n'+mark(offset+2)+'second cue'
   route.fulfill(json={'lyrics':dict(id=recording,timed=True,text=text)})

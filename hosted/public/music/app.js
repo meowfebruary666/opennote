@@ -694,7 +694,7 @@ dialog.addEventListener('close',()=>delete dialog.dataset.sheet);
 function tick(){
  cancelAnimationFrame(animFrame);
  if(!current)return;
- const t=audio.currentTime,len=audio.duration||current.duration;
+ const t=audio.currentTime,len=current.preview?current.duration:audio.duration||current.duration;
  const lines=displayLines;
  let n=-1;
  for(const line of lines){if((line.time??line.fraction*len)>t)break;n++}
@@ -708,20 +708,17 @@ function tick(){
    box.classList.toggle('dense',phrase.length>44);
    const stamps=lines[n]?.words;
    const words=stamps?stamps.map(w=>w.value):phrase.split(/\s+/);
-   const from=lines[n]?.time??(lines[n]?.fraction||0)*len;
-   const until=lines[n+1]?.time??(lines[n+1]?.fraction??1)*len;
-   const weights=words.map(s=>Math.sqrt(s.length+1));
-   const span=Math.max(.08,until-from)*.94/weights.reduce((a,b)=>a+b,0);
-   let start=from;
+   const until=lines[n]?.end??lines[n+1]?.time??len;
    cues=[];
-   if(!lines[n]||reduced.matches)box.classList.add('still');else box.classList.remove('still');
+   // Only animate individual words with actual word timestamps.
+   box.classList.toggle('still',!stamps||reduced.matches);
    words.forEach((value,i)=>{
      const word=document.createElement('span');word.textContent=value;
      word.style.setProperty('--lag',Math.min(i*.04,.28)*60/current.bpm+'s');
-     const at=stamps?.[i].at??start;
-     const end=Math.max(at+.01,stamps?.[i].end??(stamps?until:start+weights[i]*span));
-     if(lines[n]||!lines.length)cues.push({word,at,until:end});
-     start=end;box.append(word,' ');
+     const stamp=stamps?.[i];
+     if(stamp)cues.push({word,at:stamp.at,until:Math.max(stamp.at+.01,stamp.end??until)});
+     else if(!lines.length)cues.push({word});
+     box.append(word,' ');
    });
    const follow=$('#lyrics p');
    const next=n>=0&&(!lines[n].end||lines[n+1]?.time-lines[n].end<1)?lines[n+1]?.text:null;

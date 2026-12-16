@@ -1,13 +1,14 @@
+import {inspectPreview} from './preview.js';
 import {lookup,songInfo} from './lookup.js';
 import {lyrics} from './tracks.js';
-import {recording,wordTimes,separateVocals} from './recordings.js';
+import {recording,wordTimes,separateVocals,measuredLines} from './recordings.js';
 import {matchPreview,transcribedLines} from './alignment.js';
 
 const cache=new Map();
 export function timedLines(lines,offset,duration){
  if(!Number.isFinite(offset))return [];
  const shifted=lines.filter(line=>Number.isFinite(line.time)||Number.isFinite(line.fraction)).map(line=>{
-   const cue={text:line.text,time:(line.time??line.fraction*duration)-offset};
+   const cue={text:line.text,time:Math.round(((line.time??line.fraction*duration)-offset)*1000)/1000};
    if(Number.isFinite(line.end))cue.end=line.end-offset;
    if(line.words){
      cue.words=line.words.map(w=>({...w,at:w.at-offset,end:w.end==null?null:w.end-offset}));
@@ -19,13 +20,13 @@ export function timedLines(lines,offset,duration){
    return cue;
  });
  const first=shifted.findLastIndex(l=>l.time<=0);
- const start=first>=0&&(shifted[first].time>=-6||shifted[first].words?.at(-1)?.end>0)?first:first+1;
+ const start=first>=0&&(shifted[first].time>=-6||shifted[first].end>0||shifted[first].words?.at(-1)?.end>0)?first:first+1;
  return shifted.slice(start).filter(line=>line.time<duration&&(line.end==null||line.end>0));
 }
 
 function timingKey(track,caption){
  const key='opennote-time-'+track.id+'-'+caption.id;
- return track.preview?key+'-'+(track.src?.split('/').at(-1)||'preview')+'-'+caption.timed:key;
+ return track.preview?key+'-v2-'+(track.src?.split('/').at(-1)||'preview')+'-'+caption.timed:key;
 }
 function save(track,caption){
  try{
@@ -90,9 +91,13 @@ export async function fetchCaption(track,request){
      return value;
    },e=>{cache.delete(key);throw e}));
  }
+ // Read the small MP4 header in parallel with the lyrics. This avoids
+ // waiting for an entire transcription on ordinary timed previews.
+ const detected=track.preview&&!clip&&track.previewStart==null?
+   inspectPreview(track,AbortSignal.timeout(4500)).catch(()=>null):null;
  const result=await cache.get(key);
  if(!result)return null;
- let text=result.text.replace(/^\[\d+:\d+(?:\.\d+)?\][ \t]*♪[ \t]*$/gm,'');
+ let text=result.text;
  let words=result.words;
  // The store preview uses the clean version of this recording.
  if(track.id==='apple-1442846038'){
@@ -101,10 +106,12 @@ export async function fetchCaption(track,request){
  }
  let lines=lyrics(text,true);
  if(!lines.length)return null;
+ const measured=measuredLines(clip,result.id,lines);
+ if(measured)lines=measured;
  const timed=lines.every(l=>Number.isFinite(l.time));
  const partial=!!track.preview&&!timed;
  if(timed){
-   wordTimes(lines,words);
+   if(!measured)wordTimes(lines,words);
    if(clip?.[0]===result.id)lines=separateVocals(lines,result.id);
  }else if(partial){
    // A plain transcript has no timeline. Only show lines we have heard.
@@ -112,8 +119,8 @@ export async function fetchCaption(track,request){
  }else{
    for(const line of lines)line.time=line.fraction*track.duration;
  }
- const known=clip&&clip[0]===result.id?clip[1]:null;
- const marker=track.preview?(timed?track.previewStart??known:null):0;
+ const known=clip&&(clip[0]===result.id||measured)?clip[1]:null;
+ const marker=track.preview?(timed?track.previewStart??known??await detected:null):0;
  const offset=Number.isFinite(marker)&&marker>=0&&timedLines(lines,marker,track.duration).length?marker:null;
  return restoreTiming(track,{lines,offset,id:result.id,timed,partial,approximate:!timed||offset==null,source:result.source,url:result.url});
 }

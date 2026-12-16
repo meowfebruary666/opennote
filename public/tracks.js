@@ -7,7 +7,10 @@ export function lyrics(text,external=false){
   const source=raw.replace(/\[.*?\]/g,'').trim().toLowerCase();
   const wordMark=/<(\d{1,3}):(\d{1,2}(?:\.\d+)?)>/g;
   let line=source.replace(wordMark,'').trim();
-  if(!line)continue;
+  if(!line||/^[♪♫]+$/.test(line)){
+    for(const mark of marks)timed.push({time:seconds(mark),silence:true});
+    continue;
+  }
   if(external&&line.length>110)line=line.slice(0,109)+'…';
   if(line.length>110)throw Error('keep each lyric line under 110 characters.');
   if(!marks.length){plain.push(line);continue}
@@ -28,7 +31,16 @@ export function lyrics(text,external=false){
     timed.push(cue);
   }
  }
- if(timed.length)return timed.sort((a,b)=>a.time-b.time);
+ if(timed.length){
+   timed.sort((a,b)=>a.time-b.time);
+   for(const [i,cue] of timed.entries()){
+     const next=timed[i+1];
+     const end=cue.words?.at(-1)?.end??(next?.silence?next.time:null);
+     if(end!=null&&end>cue.time)cue.end=end;
+   }
+   const sung=timed.filter(cue=>!cue.silence);
+   if(sung.length)return sung;
+ }
  return plain.map((text,i)=>({text,fraction:i/plain.length}));
 }
 export async function library(method,key,data){

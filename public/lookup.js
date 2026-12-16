@@ -50,13 +50,18 @@ export async function lookup(track,clip,request){
    const artist=info.artist.split(/ (?:&|x|and) /i)[0];
    if(title!==info.title||artist!==info.artist)candidates.push({...info,artist,title});
  }
- let failed=false;
+ let failed=false,plain=null;
  for(const q of candidates){
    try{
      const {lyrics}=await request('lyrics',q);
-     if(lyrics?.text?.trim())return {...lyrics,source:'lrclib',url:'https://lrclib.net/'};
+     if(lyrics?.text?.trim()){
+       const result={...lyrics,source:'lrclib',url:'https://lrclib.net/'};
+       if(lyrics.timed||q.recording===27195181)return result;
+       plain??=result;
+     }
    }catch{failed=true}
  }
+ if(plain)return plain;
  const path=geniusPath(info);
  if(path&&info.artist!=='local music'){
    try{
