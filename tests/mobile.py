@@ -1,6 +1,7 @@
 """Run after building both archives. Requires Playwright WebKit and Chromium."""
 from pathlib import Path
 import json
+import os
 import shutil
 import tempfile
 import zipfile
@@ -33,6 +34,10 @@ def check(page, url):
     page.click('#wordsButton')
     expect(page.locator('#syncHint')).to_contain_text('approximate')
     expect(page.locator('#lyricActions a[href^="https://genius.com"]')).to_have_count(1)
+    page.click('.timing button:text-is("earlier")')
+    expect(page.locator('.timing output')).to_have_text('+0.25s')
+    page.click('.timing button:text-is("reset")')
+    expect(page.locator('.timing output')).to_have_text('original')
     page.select_option('#songFont','12')
     expect(page.locator('#lyrics')).to_have_attribute('data-font','12')
     page.click('#dismiss')
@@ -65,6 +70,12 @@ def check(page, url):
     page.locator('.row', has_text='new person').locator('.use').click()
     expect(page.locator('#featured .title')).to_contain_text('new person')
     page.click('[data-page=profile]')
+    expect(page.locator('.badge-member')).to_be_visible()
+    expect(page.locator('.badge-writer')).to_be_visible()
+    expect(page.locator('.badge-listener')).to_be_visible()
+    expect(page.locator('.badge-verified')).to_have_count(0)
+    if os.environ.get('OPENNOTE_WEB_HOST'):
+        expect(page.locator('.cloudAccess a')).to_have_attribute('href','https://'+os.environ['OPENNOTE_WEB_HOST']+'/music/')
     page.set_input_files('#photoFile','public/covers/currents.jpg')
     page.click('#savePhoto')
     expect(page.locator('#photoButton img')).to_be_visible()

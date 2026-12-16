@@ -15,6 +15,13 @@
       "when": 1797338384396,
       "tag": "0001_aspiring_jubilee",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797433907826,
+      "tag": "0002_silky_sphinx",
+      "breakpoints": true
     }
   ]
 }

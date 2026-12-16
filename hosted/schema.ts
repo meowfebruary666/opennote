@@ -14,3 +14,11 @@ export const friends=sqliteTable('friends',{
  recipient:text('recipient').notNull().references(()=>profiles.uid,{onDelete:'cascade'}),
  created:integer('created').notNull(),accepted:integer('accepted').notNull().default(0)
 });
+export const verification=sqliteTable('verification',{
+ uid:text('uid').primaryKey().references(()=>profiles.uid,{onDelete:'cascade'}),
+ email:text('email').notNull(),
+ digest:text('digest').notNull(),
+ sent:integer('sent').notNull(),
+ attempts:integer('attempts').notNull().default(0),
+ verified:integer('verified').notNull().default(0)
+});

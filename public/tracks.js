@@ -1,13 +1,32 @@
 export function lyrics(text,external=false){
  const plain=[],timed=[];
+ const shift=Number(text.match(/\[offset:\s*([+-]?\d+)\s*\]/i)?.[1]||0)/1000;
+ const seconds=m=>Number(m[1])*60+Number(m[2])-shift;
  for(const raw of text.split('\n')){
   const marks=[...raw.matchAll(/\[(\d{1,3}):(\d{1,2}(?:\.\d+)?)\]/g)];
-  let line=raw.replace(/\[.*?\]/g,'').trim().toLowerCase();
+  const source=raw.replace(/\[.*?\]/g,'').trim().toLowerCase();
+  const wordMark=/<(\d{1,3}):(\d{1,2}(?:\.\d+)?)>/g;
+  let line=source.replace(wordMark,'').trim();
   if(!line)continue;
   if(external&&line.length>110)line=line.slice(0,109)+'…';
   if(line.length>110)throw Error('keep each lyric line under 110 characters.');
-  if(marks.length)for(const m of marks)timed.push({time:Number(m[1])*60+Number(m[2]),text:line});
-  else plain.push(line);
+  if(!marks.length){plain.push(line);continue}
+  const stamps=[...source.matchAll(wordMark)];
+  const words=[];
+  for(let i=0;i<stamps.length;i++){
+    const mark=stamps[i];
+    const value=source.slice(mark.index+mark[0].length,stamps[i+1]?.index).trim();
+    if(value)words.push({value,at:seconds(mark),end:stamps[i+1]?seconds(stamps[i+1]):null});
+  }
+  for(const mark of marks){
+    const time=seconds(mark);
+    const cue={time,text:line};
+    if(words.length&&words.map(w=>w.value).join(' ')===line&&words.every((w,i)=>!i||w.at>=words[i-1].at)){
+      const delta=time-seconds(marks[0]);
+      cue.words=words.map(w=>({...w,at:w.at+delta,end:w.end==null?null:w.end+delta}));
+    }
+    timed.push(cue);
+  }
  }
  if(timed.length)return timed.sort((a,b)=>a.time-b.time);
  return plain.map((text,i)=>({text,fraction:i/plain.length}));

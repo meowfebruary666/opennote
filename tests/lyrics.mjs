@@ -39,3 +39,18 @@ for(const [i,t] of tracks.entries())assert.deepEqual([matchFont(t,true),variatio
 loadLettering('other');
 assert.equal(preferredFont(tracks[42]),undefined);
 console.log('lyric timing, metadata fallback and 500 persistent song styles passed');
+
+import {importedCaption,adjustTiming} from '../public/captions.js';
+const tagged={id:'import1',file:true,duration:20,lines:lyrics('[offset:+250]\n[00:03.25]later\n[00:01.25]<00:01.25>first <00:01.95>cue<00:02.75>')};
+assert.equal(tagged.lines[0].text,'first cue');
+assert.equal(tagged.lines[0].time,1);
+assert.equal(tagged.lines[0].words[1].at,1.7);
+const synced=importedCaption(tagged);
+assert.ok(adjustTiming(tagged,synced,.25));
+const shifted=timedLines(synced.lines,synced.offset,20);
+assert.equal(shifted[0].time,.75);
+assert.equal(shifted[0].words[1].end,2.25);
+assert.equal(importedCaption(tagged).offset,.25);
+storage.delete('opennote-time-import1-embedded');
+assert.equal(importedCaption(tagged).offset,0);
+console.log('enhanced word timestamps and imported lyric alignment passed');

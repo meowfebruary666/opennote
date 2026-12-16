@@ -44,7 +44,7 @@ await call('a','friends',{name:'user2',action:'invite'});
 const pending=(await call('b','notes'))[0];
 assert.equal(pending.noteText,'');
 assert.equal(pending.apple,null);
-assert.deepEqual(Object.keys(pending).sort(),['apple','avatar','display','name','noteText','status']);
+assert.deepEqual(Object.keys(pending).sort(),['apple','avatar','display','name','noteText','status','verified']);
 await call('a','friends',{name:'user2',action:'accept'},409);
 await call('b','friends',{name:'user1',action:'accept'});
 assert.equal((await call('b','notes'))[0].noteText,'');
@@ -95,3 +95,45 @@ try{
  assert.equal((await call('b','lyrics',{recording:9})).lyrics.text,'sample');
 }finally{globalThis.fetch=fetchOriginal}
 console.log('migration, account isolation, sharing, stale saves, input limits, headers and music service checks passed');
+
+const deviceA=(await call('b','me')).me;
+const deviceB=(await call('b','me')).me;
+assert.equal(deviceA.library,deviceB.library);
+await call('b','settings',{revision:deviceA.revision,noteText:'changed on phone'});
+assert.equal((await call('b','me')).me.noteText,'changed on phone');
+await call('b','settings',{revision:deviceB.revision,noteText:'stale on tablet'},409);
+await call('b','email-send',{email:'listener@example.invalid'},503);
+env.RESEND_API_KEY='mock-only';
+env.VERIFICATION_FROM='sender@example.invalid';
+let verificationCode;
+try{
+ globalThis.fetch=async (url,options)=>{
+   assert.equal(url,'https://api.resend.com/emails');
+   verificationCode=JSON.parse(options.body).text.match(/\d{8}/)[0];
+   return Response.json({id:'simulated'});
+ };
+ const address={email:'listener@example.invalid'};
+ await call('','email-send',address,401);
+ await call('b','email-send',{email:'bad'},400);
+ await call('b','email-send',address);
+ await call('b','email-send',address,429);
+ await call('b','email-confirm',{code:verificationCode==='00000000'?'11111111':'00000000'},400);
+ await call('b','email-confirm',{code:verificationCode});
+ await call('b','email-confirm',{code:verificationCode},400);
+ assert.equal((await call('b','me')).me.verifiedEmail,address.email);
+ assert.equal((await call('c','me')).me.verifiedEmail,'');
+ await call('b','email-remove',{});
+ assert.equal((await call('b','me')).me.verifiedEmail,'');
+ await call('b','email-send',address,429);
+ db.exec("UPDATE verification SET sent=0");
+ await call('b','email-send',address);
+ db.exec("UPDATE verification SET sent=0");
+ await call('b','email-confirm',{code:verificationCode},400);
+ await call('b','email-send',address);
+ const incorrect=verificationCode==='00000000'?'11111111':'00000000';
+ for(let i=0;i<5;i++)await call('b','email-confirm',{code:incorrect},400);
+ await call('b','email-confirm',{code:verificationCode},400);
+ await call('b','delete',{});
+ assert.equal(db.prepare('SELECT count(*) n FROM verification').get().n,0);
+}finally{globalThis.fetch=fetchOriginal}
+console.log('cross-device reads, conflict protection and verification tests passed');

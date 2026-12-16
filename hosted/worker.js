@@ -124,15 +124,78 @@ async function portrait(n){
 function view(p){
  if(!p)return null;
  return {revision:p.revision,name:p.name,display:p.display,library:p.library,avatar:p.avatar,song:0,apple:JSON.parse(p.apple),noteText:p.note_text,
-   email:p.email||'',sharing:!!p.sharing,updates:!!p.updates};
+   verifiedEmail:p.verified_email||'',email:p.email||'',sharing:!!p.sharing,updates:!!p.updates};
 }
+function mailReady(env){
+ return Boolean(env.RESEND_API_KEY&&env.VERIFICATION_FROM);
+}
+async function codeHash(env,uid,email,code){
+ const enc=new TextEncoder();
+ const key=await crypto.subtle.importKey('raw',enc.encode(env.RESEND_API_KEY),
+  {name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const bytes=await crypto.subtle.sign('HMAC',key,enc.encode(JSON.stringify(['opennote',uid,email,code])));
+ return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function verification(env,sql,me,route,p){
+ const uid=me.uid,now=Date.now();
+ if(route==='email-remove'){
+   fields(p,[]);
+   await sql("UPDATE verification SET email='',digest='',verified=0 WHERE uid=?",uid).run();
+   return json({verifiedEmail:''});
+ }
+ check(mailReady(env),'email delivery is not configured yet.',503);
+ if(route==='email-send'){
+   fields(p,['email']);
+   const email=typeof p.email==='string'?p.email.trim().toLowerCase():'';
+   check(email.length<=254&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}$/.test(email),'enter a valid email address.');
+   const code=String(crypto.getRandomValues(new Uint32Array(1))[0]%100000000).padStart(8,'0');
+   const hash=await codeHash(env,uid,email,code);
+   await sql("UPDATE verification SET email='',digest='' WHERE verified=0 AND sent<? AND email<>''",now-600000).run();
+   const result=await sql(`INSERT INTO verification(uid,email,digest,sent)
+     SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM verification WHERE email=? AND sent>?)
+     ON CONFLICT(uid) DO UPDATE SET email=excluded.email,digest=excluded.digest,sent=excluded.sent,attempts=0
+     WHERE verification.sent<=? AND verification.verified=0`,
+     uid,email,hash,now,email,now-60000,now-60000).run();
+   check(result.meta.changes,'wait a minute before resending or remove the verified email first.',429);
+   let delivered=false;
+   try{
+     const response=await fetch('https://api.resend.com/emails',{
+       method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+       headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},
+       body:JSON.stringify({from:env.VERIFICATION_FROM,to:[email],subject:'your opennote verification code',
+         text:'your opennote code is '+code+'. it expires in 10 minutes. do not share this code. if you didn’t request it, ignore this email.'})
+     });
+     delivered=response.ok;
+   }catch{}
+   if(!delivered){
+     await sql("UPDATE verification SET digest='' WHERE uid=? AND digest=?",uid,hash).run();
+     throw json({detail:'couldn’t send a code. try again in a minute.'},502);
+   }
+   return json({sent:true});
+ }
+ fields(p,['code']);
+ check(typeof p.code==='string'&&/^\d{8}$/.test(p.code),'enter your eight-digit code.');
+ const row=await sql('SELECT email,digest FROM verification WHERE uid=? AND verified=0',uid).first();
+ check(row?.digest,'request a new code.');
+ const hash=await codeHash(env,uid,row.email,p.code);
+ const result=await sql(`UPDATE verification SET attempts=attempts+1,
+    verified=CASE WHEN digest=? THEN 1 ELSE 0 END,
+    digest=CASE WHEN digest=? OR attempts>=4 THEN '' ELSE digest END
+    WHERE uid=? AND digest=? AND verified=0 AND attempts<5 AND sent>?`,
+    hash,hash,uid,row.digest,now-600000).run();
+ check(result.meta.changes&&hash===row.digest,'incorrect or expired code. try again or request a new code.');
+ return json({verifiedEmail:row.email});
+}
+
 async function api(req,env,route){
  const uid=req.headers.get('oai-authenticated-user-id');
  const db=env.DB;
  const sql=(q,...params)=>db.prepare(q).bind(...params);
- const profile=()=>sql('SELECT * FROM profiles WHERE uid=?',uid).first();
+ const profile=()=>sql(`SELECT p.*,v.email AS verified_email FROM profiles p
+   LEFT JOIN verification v ON p.uid=v.uid AND v.verified=1 WHERE p.uid=?`,uid).first();
  async function friends(){
   const {results}=await sql(`SELECT p.name,p.avatar,p.display,
+   EXISTS (SELECT 1 FROM verification v WHERE v.uid=p.uid AND v.verified=1 AND f.accepted=1) AS verified,
    CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.apple END AS apple,
    CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.note_text ELSE '' END AS noteText,
    CASE WHEN f.accepted=1 THEN 'friend' WHEN f.sender=? THEN 'sent' ELSE 'received' END AS status
@@ -144,7 +207,7 @@ async function api(req,env,route){
  check(!site||site==='same-origin'||site==='none','invalid request.',403);
  const origin=req.headers.get('origin');
  check((!origin&&req.method==='GET')||origin===new URL(req.url).origin,'invalid origin.',403);
- if(req.method==='GET'&&route==='me')return json({me:uid?view(await profile()):null,authenticated:!!uid});
+ if(req.method==='GET'&&route==='me')return json({me:uid?view(await profile()):null,authenticated:!!uid,mailReady:mailReady(env)});
  check(req.method===(route==='notes'?'GET':'POST'),'method not allowed.',405);
  const p=req.method==='POST'?await payload(req):{};
  if(route==='lyrics'||route==='portrait'||route==='genius'){
@@ -173,6 +236,7 @@ async function api(req,env,route){
  // This binding prevents a stale page from acting on a different signed-in
  // profile. The identity itself always comes from the Sites dispatcher.
  check(req.headers.get('X-Opennote-Profile')===me.library,stale,409);
+ if(['email-send','email-confirm','email-remove'].includes(route))return verification(env,sql,me,route,p);
  if(route==='notes')return json(await friends());
  if(route==='settings'){
   fields(p,['avatar','display','appleId','noteText','sharing','updates','email','revision']);

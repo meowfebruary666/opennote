@@ -1,7 +1,8 @@
+import {badges} from './badges.js';
 import {displayName,signupName,guestName} from './display.js';
 import {face,savedPhoto,photoPicker} from './photo.js';
 import {songInfo} from './lookup.js';
-import {fetchCaption,timedLines,lineAt} from './captions.js';
+import {fetchCaption,timedLines,lineAt,adjustTiming,importedCaption} from './captions.js';
 import {loadLettering,preferredFont,setFont,readTags,inspectCover,assignImage,thumbnail,showArt,matchFont,songFont,lettering,fontScenes,variation} from './artwork.js';
 import {lyrics,library,radiohead,albums} from './tracks.js';
 import {icon} from './icons.js';
@@ -422,7 +423,9 @@ function play(track,autoplay=true){
  }
  if(dialog.open&&dialog.dataset.sheet==='lyrics')dialog.close();
  current=track;player.hidden=false;lastLine=-2;
- playId++;caption=null;displayLines=track.lines;lyricState='';showLyrics=true;
+ playId++;caption=importedCaption(track);
+ displayLines=caption?timedLines(caption.lines,caption.offset,track.duration):track.lines;
+ lyricState='';showLyrics=true;
  if(entering&&autoplay)fullscreen();
  if(mediaUrl)URL.revokeObjectURL(mediaUrl);
  mediaUrl=track.file?URL.createObjectURL(track.file):null;
@@ -489,6 +492,27 @@ function lyricSheet(){
  dialog.dataset.sheet='lyrics';
  modal('<h2>lyrics</h2><p id="syncHint"></p><div id="lyricActions"></div><div id="lyricRows"></div>');
  $('#syncHint').textContent=prompt;
+ if(caption){
+   const controls=document.createElement('div');
+   controls.className='timing';
+   const output=document.createElement('output');
+   function status(){
+     const delta=Math.round((caption.offset-caption.initial)*100)/100;
+     output.textContent=delta===0?'original':(delta>0?'+':'')+delta.toFixed(2)+'s';
+     output.title='lyrics advance';
+   }
+   for(const [label,step] of [['earlier',.25],['later',-.25],['reset',null]]){
+     const button=document.createElement('button');
+     button.textContent=label;
+     button.onclick=()=>{
+       if(!adjustTiming(track,caption,step)){toast('choose a line within this clip.');return}
+       showLyrics=true;displayCaption();status();
+     };
+     controls.append(button);
+   }
+   status();controls.append(output);$('#syncHint').after(controls);
+ }
+
  const fontLabel=document.createElement('label');
  fontLabel.textContent='song font';
  const select=document.createElement('select');
@@ -519,7 +543,7 @@ function lyricSheet(){
    el.href=url;el.textContent=label;$('#lyricActions').append(el);
  }
  if(track.preview)link('apple music ↗',track.store);
- if(caption)link(caption.source+' ↗',caption.url);
+ if(caption?.url)link(caption.source+' ↗',caption.url);
  if(!rows.length&&lyricState!=='finding lyrics…'){
    const {artist,title}=songInfo(track);
    link('search genius ↗','https://genius.com/search?q='+encodeURIComponent(artist+' '+title));
@@ -552,7 +576,8 @@ function tick(){
    const phrase=lines[n]?.text||current.title;
    box.classList.toggle("longTitle",!lines.length&&phrase.length>38);
    box.classList.toggle('dense',phrase.length>44);
-   const words=phrase.split(/\s+/);
+   const stamps=lines[n]?.words;
+   const words=stamps?stamps.map(w=>w.value):phrase.split(/\s+/);
    const from=lines[n]?.time??(lines[n]?.fraction||0)*len;
    const until=lines[n+1]?.time??(lines[n+1]?.fraction??1)*len;
    const weights=words.map(s=>Math.sqrt(s.length+1));
@@ -563,8 +588,9 @@ function tick(){
    words.forEach((value,i)=>{
      const word=document.createElement('span');word.textContent=value;
      word.style.setProperty('--lag',Math.min(i*.04,.28)*60/current.bpm+'s');
-     const end=start+weights[i]*span;
-     if(lines[n]||!lines.length)cues.push({word,at:start,until:end});
+     const at=stamps?.[i].at??start;
+     const end=Math.max(at+.01,stamps?.[i].end??(stamps?until:start+weights[i]*span));
+     if(lines[n]||!lines.length)cues.push({word,at,until:end});
      start=end;box.append(word,' ');
    });
    const follow=$('#lyrics p');
@@ -580,7 +606,9 @@ function playback(){
  $('#toggle span').textContent=audio.ended?'tap to replay':audio.currentTime>0?'tap to resume':'tap to play';
  $('#toggle').setAttribute('aria-label',audio.paused?'play':'pause');tick();
 }
-audio.onpause=audio.onplay=playback;audio.onloadedmetadata=tick;audio.onseeked=tick;
+audio.onpause=audio.onplay=playback;audio.onloadedmetadata=tick;
+audio.onseeking=audio.onseeked=audio.onratechange=audio.ontimeupdate=tick;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current)tick()});
 function skip(n){
  const list=current.preview?previewQueue:locals;
  if(list.length<2)return;
@@ -646,7 +674,7 @@ const policies={
  privacy:'<h2>privacy policy</h2><p>effective december 14, 2026</p><h3>your account</h3><p>custom photos and font choices stay on this device.</p><p>opennote stores your username, optional display name, friend requests, friendships, salted password hash, selected avatar, catalog song, note text and preferences on this server. an essential session cookie expires after seven days. login attempts are counted by username and network address in three-minute windows. old counters are cleared on the next login attempt.</p><h3>email</h3><p>updates are off by default. an email address is stored only if you opt in. turning updates off and saving removes it. this preview has no outgoing mail service.</p><h3>music on your device</h3><p>imported songs, cover images and lyrics stay in this browser’s local storage and are never uploaded by opennote. they may be accessible to others with access to your device. guest imports, note text, avatar and selected guest song id are shared by guests on this browser. signed-in apple music notes store the selected song’s public metadata and preview link with your account. remove them in the note tab or clear site data.</p><h3>visibility and retention</h3><p>account notes are private unless you enable sharing. friend requests share your username, display name and avatar with the other person. sharing your note makes its text and song visible to accepted friends only. removing a friend ends that access. opennote uses no advertising or analytics trackers. album art and previews load from apple, which receives your network address. submitted searches and song or album ids go through opennote to apple. opennote temporarily caches public song information to verify selections. optional portrait lookup for imports sends the artist and album or title. no files are sent. opennote requests lyrics from lrclib for previews using recording ids or song details. if that fails, genius receives the artist and title. for imports, online searches run when you enable them or tap find lyrics. timing adjustments for previews are saved in this browser. hosting infrastructure may process connection data. deleting an account removes its profile and sessions on this server and its imports on this browser. clear site data on any other device separately.</p>'
 };
 if(standalone){
- policies.privacy='<h2>privacy policy</h2><p>notes, profile photos, lyric timing and imported files are stored on this device. other people using the same app on this device can see them. remove them in note or clear app data. apple receives your network address, catalog searches, and requests for artwork and previews. lrclib receives song details for lyrics. if no lyrics are found, genius receives the artist and title. both services receive your network address. optional lookups send song details, never your files or note text. usernames stay on the device. your device stays signed in until you log out. a password protects the profile, photo and note when signed out. imported audio is stored separately without password encryption. there is no cloud backup or password recovery. deleting an account removes its profile and local library. guest data is separate.</p>';
+ policies.privacy='<h2>privacy policy</h2><p>notes, profile photos, lyric timing and imported files are stored on this device. other people using the same app on this device can see them. remove them in note or clear app data. apple receives your network address, catalog searches, and requests for artwork and previews. lrclib receives song details for lyrics. if no lyrics are found, genius receives the artist and title. both services receive your network address. optional lookups send song details, never your files or note text. usernames stay on the device. your device stays signed in until you log out. a password protects the profile, photo and note when signed out. imported audio is stored separately without password encryption. there is no cloud backup or password recovery for device accounts. the online option opens separately in your browser. deleting an account removes its profile and local library. guest data is separate.</p>';
  policies.terms='<h2>terms of service</h2><p>opennote is a personal music player. use files you have permission to use. songs from apple play as short previews. availability can change. keep your own backup of music and notes.</p>';
 }
 const policyLinks='<div class="links"><button data-policy="terms">terms of service</button><button data-policy="privacy">privacy policy</button></div>';
@@ -654,6 +682,13 @@ document.addEventListener('click',e=>{
  const page=e.target.closest('[data-policy]')?.dataset.policy;
  if(page){$('article').innerHTML=policies[page];legal.showModal();legal.scrollTop=0}
 });
+function onlineLink(){
+ const link=document.createElement('a');
+ link.href=window.opennoteOnline;
+ link.rel='noreferrer noopener';
+ link.textContent='sign in on multiple devices';
+ return link;
+}
 function auth(signup){
  const label=signup?'sign up':'log in';
  modal('<h2>'+label+'</h2><form method="post"><label>username<input name="name" autocapitalize="off" autocorrect="off" autocomplete="username" required autofocus maxlength="20" minlength="3" pattern="[a-zA-Z0-9_]{3,20}" placeholder="your username"></label><label>password<input name="password" type="password" required autocomplete="'+(signup?'new':'current')+'-password" minlength="10" maxlength="128" placeholder="at least 10 characters"></label>'+(signup?'<label class="consent"><input type="checkbox" required name="terms"><span>i agree to the <button type="button" data-policy="terms">terms of service</button> and have read the <button type="button" data-policy="privacy">privacy policy</button>.</span></label>':'')+'<p class="error" role="alert"></p><button class="pill">'+label+'</button></form><button class="alt">'+(signup?'already joined? log in':'new here? sign up')+'</button>');
@@ -663,6 +698,10 @@ function auth(signup){
    hint.className='hint';
    hint.textContent=signup?'this account stays on this device. use a unique password. there’s no password reset or cloud sync.':'log in to an account created on this device.';
    $('#content h2').after(hint);
+   if(window.opennoteOnline){
+     const link=onlineLink();
+     link.className='cloudLink';hint.before(link);
+   }
  }
  $('.alt').onclick=()=>auth(!signup);
  $('#content form').onsubmit=async e=>{
@@ -704,6 +743,7 @@ function renderFriends(){
 function profile(){
  const section=$('#settings');
  section.innerHTML='<div class="account"><button type="button" class="face" id="photoButton" aria-label="choose profile photo"></button><div><strong>'+escapeHtml(me.display||me.name)+'</strong><small>'+(signed?'@'+escapeHtml(me.name):'guest profile')+'</small></div><button class="text" id="change">change song</button></div><div class="photoTools"><input id="photoFile" type="file" accept="image/*" hidden><button class="text" id="editPhoto">add photo</button><button class="text" id="clearPhoto" hidden>remove</button></div><small id="photoStatus" role="status"></small>';
+ if(signed)$('#photoStatus').after(badges(me,note(),locals.length));
  const owner=localKey();
  photoPicker(section,me,modal,async photo=>{
    if(owner!==localKey())return;
@@ -716,6 +756,14 @@ function profile(){
    await save({display});
    profile();toast('changes saved');
  });
+ if(standalone&&window.opennoteOnline){
+   const cloud=document.createElement('div');
+   cloud.className='cloudAccess';
+   const hint=document.createElement('small');
+   hint.textContent='opens opennote online in your browser. use the same chatgpt sign-in for notes, friends and email verification. device profiles and imports stay here.';
+   cloud.append(onlineLink(),hint);
+   section.append(cloud);
+ }
  const artwork=document.createElement('label');
  artwork.className='option';
  artwork.innerHTML='<span>find portrait art for all imports<small>search apple music by artist and album or song title when you play an imported track. files stay on this device.</small></span><input type="checkbox" class="switch" id="onlineArt">';
@@ -845,7 +893,8 @@ function editSong(existing){
     if(line.time==null)return line.text;
     const min=String(Math.floor(line.time/60)).padStart(2,'0');
     const sec=(line.time%60).toFixed(3).padStart(6,'0');
-    return '['+min+':'+sec+'] '+line.text;
+    const text=line.words?line.words.map(w=>'<'+Math.floor(w.at/60)+':'+(w.at%60).toFixed(3)+'>'+w.value).join(' '):line.text;
+    return '['+min+':'+sec+'] '+text;
   }).join('\n');
   display();
  }else audioFile.onchange=async()=>{

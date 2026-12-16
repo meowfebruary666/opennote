@@ -7,7 +7,7 @@ mkdir -p build/ios/simulator
 ditto build/ios/Payload/Opennote.app "$app"
 plutil -replace CFBundleSupportedPlatforms.0 -string iPhoneSimulator "$app/Info.plist"
 xcrun --sdk iphonesimulator clang -target "$(uname -m)-apple-ios16.0-simulator" \
-    -Os -fobjc-arc packaging/ios/main.m -framework UIKit -framework Foundation \
+    -Os -fobjc-arc build/native/main.m -framework UIKit -framework Foundation \
     -framework WebKit -o "$app/Opennote"
 codesign --force --sign - "$app"
 device=$(xcrun simctl list devices available -j | python3 -c '

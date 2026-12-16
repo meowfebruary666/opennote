@@ -98,7 +98,8 @@
         return;
     }
     decision(WKNavigationActionPolicyCancel);
-    if ([url.absoluteString hasPrefix:@"https://music.apple.com/"] ||
+    if ([url.absoluteString hasPrefix:@"https://__ACCOUNT_HOST__/music/"] ||
+        [url.absoluteString hasPrefix:@"https://music.apple.com/"] ||
         [url.absoluteString hasPrefix:@"https://genius.com/"] ||
         [url.absoluteString hasPrefix:@"https://lrclib.net/"]) {
         [[UIApplication sharedApplication] openURL:url options:[NSDictionary dictionary] completionHandler:0];

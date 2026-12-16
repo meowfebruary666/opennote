@@ -16,7 +16,7 @@ shutil.rmtree(root/'Payload',ignore_errors=True)
 app = root/'Payload/Opennote.app'
 app.mkdir(parents=True, exist_ok=True)
 binary = app/'Opennote'
-source = 'packaging/ios/main.m'
+source = 'build/native/main.m'
 if platform.system() == 'Darwin':
     run('xcrun', '--sdk','iphoneos','clang','-arch','arm64','-miphoneos-version-min=16.0',
         '-Os','-fblocks','-fobjc-arc',source,'-framework','Foundation','-framework','UIKit',
@@ -62,7 +62,7 @@ for size,scale in [(120,2),(180,3)]:
         run('convert','public/opennote-512.png','-resize',str(size),icon)
 info = dict(CFBundleName='opennote', CFBundleDisplayName='opennote',
     CFBundleExecutable='Opennote',CFBundleIdentifier='app.opennote.notes',
-    CFBundleShortVersionString='1.1.1',CFBundleVersion='4',CFBundlePackageType='APPL',
+    CFBundleShortVersionString='1.2.0',CFBundleVersion='5',CFBundlePackageType='APPL',
     CFBundleInfoDictionaryVersion='6.0',CFBundleDevelopmentRegion='en',LSRequiresIPhoneOS=True,
     NSPhotoLibraryUsageDescription='choose a picture for your profile or song artwork.',
     NSCameraUsageDescription='take a picture for your profile or song artwork.',

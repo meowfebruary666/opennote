@@ -1,10 +1,18 @@
 # opennote
 
+## using multiple devices
+
+in profile, tap **sign in on multiple devices**. open the online player in your browser and use the same chatgpt account on each authorized device. choose a username once. the server stores your profile, note, apple music selection, friends and email preferences. other open home screens refresh on focus and every 12 seconds. if two edits conflict, reload before saving again.
+
+device-only accounts remain separate. passwords, device notes, photos and imported audio are never automatically uploaded. the hosted service’s access settings determine who can sign in.
+
+member, listener, writer and collector badges reflect your account, current song, note text and local imports. the verified badge requires confirming an email code online.
+
 ## mobile builds
 
 the [release](https://github.com/meowfebruary666/opennote/releases/latest) includes a signed android apk and an unsigned iphone ipa. use sign up on home or profile to create a device account. you stay signed in until you log out. the password protects your profile and note when signed out. choose add photo in profile to crop a picture. photos are saved on this device. imported music stays in local storage without password encryption. there is no password recovery or cloud backup. web accounts and friend lists are separate.
 
-build from the repository root with python 3, imagemagick and esbuild 0.28.2 on your path.
+build from the repository root with python 3, imagemagick and esbuild 0.28.2 on your path. set `OPENNOTE_WEB_HOST` to your hosted opennote hostname without a scheme, port or path to include the online account link. leave it unset for offline accounts only.
 
 ### android 8 and later
 
@@ -56,13 +64,19 @@ npm run build
 
 configure a sites project with a d1 binding named `DB` and apply the migrations. the build copies `hosted/.openai/hosting.json` if present. keep deployment settings and user data out of git.
 
+### verification email
+
+in the hosted site’s environment settings, add `RESEND_API_KEY` as a secret and `VERIFICATION_FROM` as a sender address on your verified resend domain. deploy the configuration. never put the api key in the app, git or chat. sending is disabled until both settings exist.
+
+in the online player, go to profile, enter your address under verify email and tap send code. codes last ten minutes, have five attempts and can be used once. requests are limited to one per minute. remove the verification email and the optional update address separately.
+
 ## music and notes
 
 add up to 120 characters, a song or both. search by title, artist or album, or paste an apple music link. tap the artwork to pause or resume, swipe sideways to change tracks and swipe down to close. on a keyboard, use space, arrow keys and escape.
 
 catalog playback uses short previews from apple’s us store. the local server accepts an optional `APPLE_MUSIC_DEVELOPER_TOKEN` and falls back to public itunes search. keep the token on the server. personal playlists and subscription playback are unavailable.
 
-opennote checks lrclib and then tries the public song page on genius. availability depends on the recording and the provider. if a preview has no known start time, lyrics begin at the first line. open the lyrics menu and tap the line you hear to align it. plain lyrics use approximate timing.
+opennote checks lrclib and then tries the public song page on genius. availability depends on the recording and the provider. if a preview has no known start time, lyrics begin at the first line. open the lyrics menu and tap the line you hear to align it. use earlier or later to adjust by 0.25 seconds, or reset to clear the adjustment on this device. enhanced lrc files support word timestamps and offset tags. plain lyrics use approximate timing.
 
 imports use embedded lyrics. you can paste lyrics, add an lrc file or enable find missing lyrics for that track. online searches send song details to the providers. audio files stay on the device.
 
