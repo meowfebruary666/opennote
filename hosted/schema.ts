@@ -4,6 +4,9 @@ export const profiles=sqliteTable('profiles',{
  avatar:integer('avatar').notNull(),display:text('display').notNull().default(''),
  apple:text('apple'),noteText:text('note_text').notNull().default(''),
  sharing:integer('sharing').notNull().default(0),updates:integer('updates').notNull().default(0),email:text('email'),
+ genres:text('genres').notNull().default(''),
+ role:text('role').notNull().default('member'),
+ badges:text('badges').notNull().default('[]'),
  revision:integer('revision').notNull().default(0),
  inviteWindow:integer('invite_window').notNull().default(0),
  inviteCount:integer('invite_count').notNull().default(0)

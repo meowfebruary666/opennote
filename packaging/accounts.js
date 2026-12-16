@@ -1,3 +1,5 @@
+import {genres} from '../public/taste.js';
+import {symbols,badgeLabel} from '../public/badges.js';
 import {library} from '../public/tracks.js';
 
 // Keep a non-exportable session key in the app's IndexedDB until logout.
@@ -35,11 +37,40 @@ async function open(name,key,record){
 function read(name){
  return JSON.parse(localStorage.getItem(profileKey(name)));
 }
+// This migration runs before the first signup on an upgraded installation.
+// Never infer shared permissions from a local name. The salt changes when
+// the account is deleted and recreated, and never leaves this device.
+const ownerKey='opennote-device-owner-v1';
+function migrateOwner(){
+ if(localStorage.getItem(ownerKey)===null){
+   localStorage.setItem(ownerKey,read('siberia')?.salt||'-');
+ }
+}
+const awardsKey=salt=>'opennote-awards:'+salt;
+function localProfile(account){
+ const salt=encode(account.salt);
+ const role=account.name==='siberia'&&localStorage.getItem(ownerKey)===salt?'owner':'member';
+ return {...account.profile,role,badges:JSON.parse(localStorage.getItem(awardsKey(salt))||'[]')};
+}
+function award(account,{name,symbol,label,action}){
+ if(localProfile(account).role!=='owner')throw Error('badge access required.');
+ if(!/^[a-z0-9_]{3,20}$/.test(name)||!symbols.includes(symbol)||badgeLabel(label)!==label||
+    !['award','remove'].includes(action))throw Error('check your badge.');
+ const target=read(name);
+ if(!target)throw Error('that account isn’t on this device.');
+ const key=awardsKey(target.salt);
+ const before=JSON.parse(localStorage.getItem(key)||'[]'),after=before.filter(b=>b.label!==label);
+ if(action==='award')after.push({label,symbol});
+ else if(after.length===before.length)throw Error('no badge with that name.');
+ if(after.length>8)throw Error('remove a badge first.');
+ localStorage.setItem(key,JSON.stringify(after));
+ return {ok:true};
+}
 function signedIn(){
  if(!active)throw Error('log in again to continue.');
  return active;
 }
-async function authenticate({name,display,password,signup,accepted,avatar,noteText,apple,photo}){
+async function authenticate({name,display,genres:choices,password,signup,accepted,avatar,noteText,apple,photo}){
  name=name.trim().toLowerCase();
  if(!/^[a-z0-9_]{3,20}$/.test(name))throw Error('use 3–20 letters, numbers or underscores.');
  if(password.length<10||password.length>128)throw Error('use 10–128 characters for your password.');
@@ -52,7 +83,7 @@ async function authenticate({name,display,password,signup,accepted,avatar,noteTe
  const key=await cipher(secret);
  const account={name,key,salt};
  if(signup){
-   account.profile={name,avatar,noteText,apple,photo,display,library:encode(random(18)),sharing:false,updates:false,email:'',song:0};
+   account.profile={genres:genres(choices),name,avatar,noteText,apple,photo,display,library:encode(random(18)),sharing:false,updates:false,email:'',song:0};
    const saved=await seal(account,account.profile);
    if(read(name))throw Error('that username is already on this device.');
    localStorage.setItem(profileKey(name),saved);
@@ -68,9 +99,10 @@ async function authenticate({name,display,password,signup,accepted,avatar,noteTe
  }
  sessionStorage.removeItem(session);
  active=account;
- return account.temporary?{...account.profile,temporary:true}:account.profile;
+ return {...localProfile(account),temporary:!!account.temporary};
 }
 export async function accountRequest(path,data){
+ migrateOwner();
  if(path==='me'){
    const saved=await library('get',session).catch(()=>null);
    if(!saved?.key)return {me:null};
@@ -79,14 +111,19 @@ export async function accountRequest(path,data){
      const record=read(name);
      const profile=await open(name,key,record);
      active={name,key,salt:decode(record.salt),profile};
-     return {me:profile};
+     return {me:localProfile(active)};
    }catch{await library('delete',session);return {me:null}}
  }
  if(path==='auth')return authenticate(data);
  const account=signedIn();
+ if(path==='badges')return award(account,data);
  if(path==='logout'||path==='delete'){
    await library('delete',session);
-   if(path==='delete')localStorage.removeItem(profileKey(account.name));
+   if(path==='delete'){
+     localStorage.removeItem(profileKey(account.name));
+     localStorage.removeItem(awardsKey(encode(account.salt)));
+     if(account.name==='siberia')localStorage.setItem(ownerKey,'-');
+   }
    sessionStorage.removeItem(session);
    active=null;
    return {};
@@ -94,11 +131,12 @@ export async function accountRequest(path,data){
  if(path==='settings'){
    const {avatar,display,noteText,apple,photo}=data;
    const profile={...account.profile,avatar,display,apple,photo,noteText:noteText??account.profile.noteText};
+   if(data.genres!==undefined)profile.genres=genres(data.genres);
    const saved=await seal(account,profile);
    if(active!==account)throw Error('log in again to continue.');
    localStorage.setItem(profileKey(account.name),saved);
    account.profile=profile;
-   return profile;
+   return localProfile(account);
  }
  throw Error('this action requires the web version of opennote.');
 }

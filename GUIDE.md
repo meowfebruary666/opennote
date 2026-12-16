@@ -1,5 +1,17 @@
 # opennote
 
+## first visit
+
+choose sign up, log in or continue as guest. signup asks for 1–8 comma-separated genres. profile → your music style lets you edit genres or forget recent plays. the note tab ranks available songs and shows three genre searches. each play of at least eight seconds contributes one genre tag, with greater weight for recent plays. up to 40 tags stay on the device per account.
+
+## owner tools
+
+in profile → manage badges, enter a username, pick one of eight icons and enter a custom name. award again with the same name to change the icon, or remove it. profiles can have up to eight custom badges. accepted friends see badge icons next to notes.
+
+the hosted worker reserves @siberia. set the server secret `OPENNOTE_OWNER_EMAIL` to the site owner’s sign-in email before deployment. signup checks the platform-provided identity and binds the owner role to the resulting profile. future badge actions check the authenticated profile on the server. the self-hosted python server instead uses `OPENNOTE_OWNER_LIBRARY` set to the intended account’s library id from its authenticated profile.
+
+on mobile, an existing encrypted @siberia profile at the first launch of 1.3.0 gets badge tools for profiles on the same installation. reinstalling without data or creating a new profile with the same name does not restore this role. use the multi-device link for hosted badges.
+
 ## using multiple devices
 
 in profile, tap **sign in on multiple devices**. open the online player in your browser and use the same chatgpt account on each authorized device. choose a username once. the server stores your profile, note, apple music selection, friends and email preferences. other open home screens refresh on focus and every 12 seconds. if two edits conflict, reload before saving again.
@@ -91,7 +103,7 @@ imports use embedded lyrics. you can paste lyrics, add an lrc file or enable fin
 
 use song font in the lyrics menu to override automatic lettering. opennote mixes 30 bundled font families with per-track weight, spacing and line height. choices stay on this device.
 
-local audio files can be up to 40 mb. embedded artwork, tempo and track tags are read on the device. add a jpeg, png or webp cover up to 12 mb. use note → edit to choose the focal point and typeface. portrait lookup sends the artist and album or song title to apple. when a fullscreen crop would lose too much artwork, the player centers the original cover.
+local audio files can be up to 40 mb. embedded artwork, tempo and track tags are read on the device. add a jpeg, png or webp cover up to 12 mb. use note → edit to choose the focal point and typeface. portrait lookup sends the artist and album or song title to apple. the player checks for a portrait frame, then estimates how much detail would be lost in a fullscreen crop. when the fit is uncertain it centers the complete cover. a manual focus point overrides automatic framing.
 
 ## tests and assets
 

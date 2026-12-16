@@ -61,7 +61,7 @@ export async function library(method,key,data){
 
 // Stream Apple Music previews only when selected.
 export const radiohead = {
-  id:'exit-music',appleId:1097861833,albumId:1097861387,title:'exit music (for a film)',artist:'radiohead',album:'ok computer',
+  id:'exit-music',appleId:1097861833,albumId:1097861387,title:'exit music (for a film)',artist:'radiohead',album:'ok computer',genre:'alternative',
   cover:'covers/ok-computer.jpg',portrait:'covers/ok-computer-portrait.png',focus:[.5,.49],scene:4,font:4,bpm:75,
   src:'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/f9/12/e3/f912e3f3-41a6-28f7-251f-dffb260ff0a2/mzaf_563254257801619937.plus.aac.p.m4a',
   store:'https://music.apple.com/us/album/ok-computer/1097861387?i=1097861833',
@@ -75,6 +75,7 @@ export const albums = [
     "albumId": 1442845779,
     "title": "good morning",
     "artist": "kanye west",
+    "genre": "hip-hop",
     "album": "graduation",
     "thumb": "https://is1-ssl.mzstatic.com/image/thumb/Music128/v4/39/25/2d/39252d65-2d50-b991-0962-f7a98a761271/00602517483507.rgb.jpg/100x100bb.jpg",
     "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music128/v4/39/25/2d/39252d65-2d50-b991-0962-f7a98a761271/00602517483507.rgb.jpg/1200x1200bb.jpg",
@@ -98,6 +99,7 @@ export const albums = [
     "albumId": 1440838039,
     "title": "new person, same old mistakes",
     "artist": "tame impala",
+    "genre": "psychedelic pop",
     "album": "currents",
     "thumb": "covers/currents.jpg",
     "cover": "covers/currents.jpg",
@@ -120,6 +122,7 @@ export const albums = [
     "albumId": 1109714933,
     "title": "all i need",
     "artist": "radiohead",
+    "genre": "alternative rock",
     "album": "in rainbows",
     "cover": "covers/in-rainbows.jpg",
     "src": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/8e/c3/d5/8ec3d546-17d7-3322-662d-e09a89fbefd8/mzaf_7126755987197906481.plus.aac.p.m4a",

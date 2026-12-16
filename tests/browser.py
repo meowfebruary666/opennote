@@ -37,11 +37,13 @@ with sync_playwright() as pw:
   p.route("https://audio-ssl.itunes.apple.com/**",lambda route:route.fulfill(path="tests/fixtures/import.mp3",content_type="audio/mpeg"))
   p.route("**/music/api/lyrics",lambda route:route.fulfill(json={'lyrics':None}))
   p.goto(url)
+  p.click('#welcome .guest')
   p.wait_for_selector('#session .pill')
   return p
  def join(p,name):
   p.click('#session .pill')
   p.fill('[name=name]',name)
+  p.fill('[name=genres]','indie rock, soul')
   p.fill('[name=password]',password)
   p.click('[data-policy=terms]')
   p.click('#legal button')

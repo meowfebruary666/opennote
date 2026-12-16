@@ -35,3 +35,37 @@ assert.equal(new Set([...selected,...other]).size,lettering.length);
 unknown.forEach((t,i)=>assert.equal(matchFont({...t,title:t.title.toUpperCase()}),other[i]));
 assert.notDeepEqual(variation(unknown[1]),variation(unknown[2]));
 console.log('artwork and font tests passed');
+
+const {safeFocus}=await import('../public/artwork.js');
+function sample(blocks){
+ const pixels=new Uint8ClampedArray(100*100*4);
+ for(let y=5;y<95;y++)for(const [left,right] of blocks){
+   for(let x=left;x<right;x++)pixels[4*(100*y+x)]=255;
+ }
+ return pixels;
+}
+assert.deepEqual(safeFocus(sample([[40,60]]),100,100,.46,true),[.5,.5]);
+assert.ok(safeFocus(sample([[7,27]]),100,100,.46,true)[0]<.35);
+assert.equal(safeFocus(sample([[7,27],[75,90]]),100,100,.46,true),null);
+assert.equal(safeFocus(sample([[40,60]]),100,100,.46,false),null);
+assert.equal(safeFocus(sample([]),100,100,.46,false),null);
+const {genres,styleFor,observe,clearStyle}=await import('../public/taste.js');
+assert.equal(genres('Rock, indie  rock, R&B, rock'),'rock, indie rock, r&b');
+for(const invalid of [' ', '🎨','<tag>', 'a'.repeat(33)])assert.throws(()=>genres(invalid));
+const profile={genres:'rock, indie rock',library:'one'};
+const store=new Map();
+globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+const audio=new EventTarget();
+function tick(time){audio.currentTime=time;audio.dispatchEvent(new Event('timeupdate'))}
+for(let n=0;n<4;n++){
+ const stop=observe(audio,{genre:'Jazz'},profile);
+ tick(22);
+ if(!n)assert.equal(store.size,0);
+ for(let t=22;t<=31;t+=.25)tick(t);
+ stop();
+}
+assert.equal(styleFor(profile)[0],'jazz');
+assert.equal(styleFor({...profile,library:'two'})[0],'rock');
+clearStyle(profile);
+assert.equal(styleFor(profile)[0],'rock');
+console.log('automatic framing, genre ranking, listening and isolation passed');

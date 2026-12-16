@@ -1,5 +1,6 @@
 import {syncWords} from './sync.js';
-import {badges} from './badges.js';
+import {welcome,enter,firstVisit,genres,genreField,observe,clearStyle,styleEditor,suggestions} from './taste.js';
+import {badges,marks,badgeEditor} from './badges.js';
 import {displayName,signupName,guestName} from './display.js';
 import {face,savedPhoto,photoPicker} from './photo.js';
 import {songInfo} from './lookup.js';
@@ -133,6 +134,7 @@ function renderNotes(){
   const song=track?'<span class="title">'+escapeHtml(track.title)+'</span> <span class="artist">– '+escapeHtml(track.artist)+'</span>':noteText?'':'<span class="artist">no note</span>';
   card.innerHTML='<span class="dash" aria-hidden="true">—</span><span class="face" aria-hidden="true"></span><span class="copy"><strong>'+escapeHtml(person)+'</strong>'+(song?'<span class="delimiter">; </span>'+song:'')+'</span>';
   face(card.querySelector('.face'),person,i?null:me.photo);
+  marks(card.querySelector('strong'),people[i].badges);
   if(noteText){
     const line=document.createElement('span');
     line.className='noteLine';line.textContent=noteText;
@@ -203,8 +205,11 @@ function music(found=null){
  const value=$('#query').value.toLowerCase().trim(), area=$('#results');
  area.querySelectorAll("img").forEach(img=>assignImage(img,null));area.replaceChildren();
  const saved=me.apple&&!previews.some(t=>sameTrack(t,me.apple))?[me.apple]:[];
- const matches=found||[...locals,...saved,...previews].filter(t=>
+ const available=found||[...locals,...saved,...previews].filter(t=>
    value.split(/\s+/).every(word=>(t.title+' '+t.artist+' '+(t.album||'')).toLowerCase().includes(word)));
+ const matches=suggestions(me,available,genre=>{
+   $('#query').value=genre;music();$('#catalog').click();
+ });
  for(const t of matches){
   const row=document.createElement('div');row.className='row';
   const selected=sameTrack(note(),t);
@@ -271,7 +276,7 @@ async function restoreGuestNote(){
 async function save(changes){
  const {avatar,song,apple,updates,sharing,email,display,photo}={...me,...changes};
  if(signed){
-   me=await request('settings',{...(standalone?{apple,photo}:{}),avatar,song,noteText:changes.noteText,appleId:apple?.appleId??null,updates,sharing,email,display});
+   me=await request('settings',{genres:changes.genres,...(standalone?{apple,photo}:{}),avatar,song,noteText:changes.noteText,appleId:apple?.appleId??null,updates,sharing,email,display});
    if(!standalone)me.photo=photo;
  }else{
    if('display' in changes)localStorage.setItem('opennote-guest-display',changes.display);
@@ -470,6 +475,7 @@ function deviceInfo(track){
   });
  }catch{}
 }
+let stopTracking;
 function play(track,autoplay=true){
  stopListening();
  const entering=player.hidden;
@@ -485,7 +491,9 @@ function play(track,autoplay=true){
  if(entering&&autoplay)fullscreen();
  if(mediaUrl)URL.revokeObjectURL(mediaUrl);
  mediaUrl=track.file?URL.createObjectURL(track.file):null;
+ stopTracking?.();
  audio.src=mediaUrl||track.src;
+ stopTracking=observe(audio,track,me);
  const selected=sameTrack(track,note());
  clock();textMode();
  $('#track').textContent=track.title;$('#artist').textContent=track.artist+(track.preview?' · apple music preview':'');
@@ -505,6 +513,7 @@ function startAudio(){
  audio.play().catch(e=>{if(e.name!=='AbortError')toast('can’t play this audio. try another song.')});
 }
 function closePlayer(){
+ stopTracking?.();
  stopListening();
  if(ownsFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
  if(dialog.open&&dialog.dataset.sheet==='lyrics')dialog.close();
@@ -779,6 +788,7 @@ if(standalone){
  policies.privacy='<h2>privacy policy</h2><p>notes, profile photos, lyric timing and imported files are stored on this device. other people using the same app on this device can see them. remove them in note or clear app data. apple receives your network address, catalog searches, and requests for artwork and previews. lrclib receives song details for lyrics. if no lyrics are found, genius receives the artist and title. both services receive your network address. optional lookups send song details, never your files or note text. usernames stay on the device. your device stays signed in until you log out. a password protects the profile, photo and note when signed out. imported audio is stored separately without password encryption. there is no cloud backup or password recovery for device accounts. the online option opens separately in your browser. deleting an account removes its profile and local library. guest data is separate.</p>';
  policies.terms='<h2>terms of service</h2><p>opennote is a personal music player. use files you have permission to use. songs from apple play as short previews. availability can change. keep your own backup of music and notes.</p>';
 }
+policies.privacy+='<h3>music style and badges</h3><p>your genres are saved with your profile. recent genre tags stay on this device until you reset them or delete your profile here. tapping a genre searches apple music. custom badges appear on your profile and next to notes for accepted friends.</p>';
 const policyLinks='<div class="links"><button data-policy="terms">terms of service</button><button data-policy="privacy">privacy policy</button></div>';
 document.addEventListener('click',e=>{
  const page=e.target.closest('[data-policy]')?.dataset.policy;
@@ -794,7 +804,7 @@ function onlineLink(){
 function auth(signup){
  const label=signup?'sign up':'log in';
  modal('<h2>'+label+'</h2><form method="post"><label>username<input name="name" autocapitalize="off" autocorrect="off" autocomplete="username" required autofocus maxlength="20" minlength="3" pattern="[a-zA-Z0-9_]{3,20}" placeholder="your username"></label><label>password<input name="password" type="password" required autocomplete="'+(signup?'new':'current')+'-password" minlength="10" maxlength="128" placeholder="at least 10 characters"></label>'+(signup?'<label class="consent"><input type="checkbox" required name="terms"><span>i agree to the <button type="button" data-policy="terms">terms of service</button> and have read the <button type="button" data-policy="privacy">privacy policy</button>.</span></label>':'')+'<p class="error" role="alert"></p><button class="pill">'+label+'</button></form><button class="alt">'+(signup?'already joined? log in':'new here? sign up')+'</button>');
- if(signup)signupName($('#content form'),me.display);
+ if(signup){signupName($('#content form'),me.display);genreField($('#content form'))}
  if(standalone){
    const hint=document.createElement('p');
    hint.className='hint';
@@ -810,8 +820,8 @@ function auth(signup){
   e.preventDefault();const form=e.currentTarget,fields=new FormData(form);const submit=form.querySelector('.pill');
   submit.disabled=true;
   try{
-   me=await request('auth',{display:displayName(fields.get('display')||''),...(standalone?{apple:signup?me.apple:null,photo:signup?me.photo:null}:{}),name:fields.get('name'),password:fields.get('password'),accepted:fields.has('terms'),signup,song:me.song,noteText:signup?me.noteText:'',appleId:signup?me.apple?.appleId??null:null,avatar:me.avatar});
-   signed=true;await loadLibrary();renderSession();dialog.close();showPage('home');toast(me.temporary?'signed in for now. free up storage to stay signed in.':'hello '+(me.display||me.name));
+   me=await request('auth',{genres:signup?genres(fields.get('genres')):undefined,display:displayName(fields.get('display')||''),...(standalone?{apple:signup?me.apple:null,photo:signup?me.photo:null}:{}),name:fields.get('name'),password:fields.get('password'),accepted:fields.has('terms'),signup,song:me.song,noteText:signup?me.noteText:'',appleId:signup?me.apple?.appleId??null:null,avatar:me.avatar});
+   signed=true;enter();await loadLibrary();renderSession();dialog.close();showPage('home');toast(me.temporary?'signed in for now. free up storage to stay signed in.':'hello '+(me.display||me.name));
   }catch(error){form.querySelector('.error').textContent=error.message}
   finally{submit.disabled=false}
  };
@@ -845,7 +855,23 @@ function renderFriends(){
 function profile(){
  const section=$('#settings');
  section.innerHTML='<div class="account"><button type="button" class="face" id="photoButton" aria-label="choose profile photo"></button><div><strong>'+escapeHtml(me.display||me.name)+'</strong><small>'+(signed?'@'+escapeHtml(me.name):'guest profile')+'</small></div><button class="text" id="change">change song</button></div><div class="photoTools"><input id="photoFile" type="file" accept="image/*" hidden><button class="text" id="editPhoto">add photo</button><button class="text" id="clearPhoto" hidden>remove</button></div><small id="photoStatus" role="status"></small>';
- if(signed)$('#photoStatus').after(badges(me,note(),locals.length));
+ if(signed){
+   $('#photoStatus').after(badges(me,note(),locals.length));
+   styleEditor(section,me,modal,async (choices,reset)=>{
+     await save({genres:choices});
+     if(reset)clearStyle(me);
+     dialog.close();profile();toast('music style updated');
+   });
+   badgeEditor(section,me,modal,standalone,async change=>{
+     await request('badges',change);
+     if(change.name===me.name){
+       const updated=await request('me');
+       if(updated.me?.library===me.library)me={...updated.me,photo:me.photo};
+     }
+     dialog.close();profile();refreshNotes();
+     toast(change.action==='award'?'badge awarded':'badge removed');
+   });
+ }
  const owner=localKey();
  photoPicker(section,me,modal,async photo=>{
    if(owner!==localKey())return;
@@ -932,6 +958,7 @@ async function leave(action){
  try{
    const key=localKey();
    await request(action,{});
+   if(action==='delete')clearStyle(me);
    if(action==='delete')try{localStorage.removeItem('opennote-art-'+key);localStorage.removeItem('opennote-fonts-'+key)}catch{}
    if(action==='delete')await Promise.all([library('delete',key),library('delete','photo:'+key)]).catch(()=>toast('clear site data to remove local files.'));
    signed=false;me=guest();others=[];await restoreGuestNote();await loadLibrary();dialog.close();renderSession();showPage('home');
@@ -1095,4 +1122,8 @@ function directPreview(){
  if(track)play(track,false);
 }
 window.addEventListener('hashchange',directPreview);
-init().then(directPreview);
+init().then(()=>{
+ directPreview();
+ if(signed||!player.hidden)enter();
+ else if(firstVisit())welcome(()=>auth(true),()=>auth(false),standalone&&window.opennoteOnline?onlineLink:null);
+});

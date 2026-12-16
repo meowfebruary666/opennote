@@ -416,3 +416,34 @@ small,.hint,.links{color:var(--dim);font-size:14px;line-height:1.45}
 .credit #syncStatus{display:block;font:600 14px dm,sans-serif;padding:7px 0 2px;text-align:left;text-decoration:underline;text-underline-offset:3px}
 .credit #syncStatus[hidden],#lyricRows button[hidden]{display:none}
 #lyricRows button.matched{color:#ffc2a6}
+
+/* first visit */
+body:has(#welcome)>:is(header,main,footer){display:none}
+#welcome{min-height:100svh;display:grid;place-items:center;padding:calc(env(safe-area-inset-top) + 32px) 25px calc(env(safe-area-inset-bottom) + 24px);background:radial-gradient(ellipse at 50% 30%,#222225,transparent 58%),#0d0d0e}
+.intro{text-align:center;width:min(100%,328px)}
+.vinyl{width:clamp(124px,24svh,210px);aspect-ratio:1;border-radius:50%;margin:0 auto 30px;background:repeating-radial-gradient(circle,#0000 0 2px,#ffffff14 2px 3px),conic-gradient(from 25deg,#111113,#55545a 13%,#131315 26%,#111113 50%,#49494f 63%,#171719 77%,#111113);box-shadow:0 20px 34px #0006,inset 0 0 0 2px #ffffff18;display:grid;place-items:center}
+.vinyl span{display:grid;place-items:center;width:37%;aspect-ratio:1;border-radius:50%;background:#efb89d;color:#292022;box-shadow:0 0 0 6px #151517}
+.vinyl svg{width:50%;height:50%}
+@media(prefers-reduced-motion:no-preference){.vinyl{animation:spin 24s linear infinite}.vinyl span{animation:spin 24s linear infinite reverse}}
+@keyframes spin{to{transform:rotate(1turn)}}
+.intro h1{font-size:clamp(44px,6.8vh,64px);letter-spacing:-.025em;line-height:1}
+.intro p{color:var(--dim);margin:11px 0 36px}
+.intro .pill{width:100%;height:52px;margin-bottom:12px}
+.intro .secondary{background:#28282a;color:white}
+.intro .guest,.intro .cloudLink{display:block;color:var(--dim);margin:8px auto 0;padding:10px;font-size:15px}
+.taste{width:100%;text-align:left}
+#genres,.symbols{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:15px 0}
+#genres:empty{display:none}
+#genres button,.symbols button{border:1px solid var(--line);border-radius:24px;padding:8px 14px;font-size:14px}
+#genres small{margin-right:5px}
+.symbols button{padding:10px}
+.symbols button[aria-pressed=true],#genres button:hover{color:#161616;background:#efb89d}
+.badges .badge-custom,.badges .badge-owner,.badgeMark{color:#ffcb98}
+.badgeMark{display:inline-flex;vertical-align:middle;margin-left:5px}
+.badgeMark svg{width:17px;height:17px}
+#content label>small{margin-top:5px}
+#content .adminActions{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#content label>small,.cloudAccess small{white-space:normal}
+#welcome:focus{outline:none}
+.symbols{display:grid;grid-template-columns:repeat(4,1fr)}
+.symbols button{display:grid;place-items:center}

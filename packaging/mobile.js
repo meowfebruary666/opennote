@@ -66,7 +66,15 @@ window.opennoteMobile=async(path,data)=>{
    const res=await fetch(page,{credentials:'omit'});
    return {html:res.ok?await res.text():null};
  }
- if(path==='portrait')return {portrait:null};
+ if(path==='portrait'){
+   const id=data.albumId;
+   if(!Number.isSafeInteger(id)||id<1||id>=1e12)return {portrait:null};
+   const page='portrait/'+id,ios=window.webkit?.messageHandlers?.apple;
+   const source=ios?await ios.postMessage(page):await (await fetch(page,{credentials:'omit'})).text();
+   const match=source.match(/"tallVideoArtwork":.{0,4000}?"motionDetailTall":.{0,3000}?"previewFrame":.{0,500}?"url":"([^"]+)"/);
+   const url=match?.[1].replace('{w}','1200').replace('{h}','1600').replace('{f}','jpg');
+   return {portrait:/^https:\/\/is[1-5]-ssl\.mzstatic\.com\/image\/thumb\/[a-zA-Z0-9._%/~+-]+$/.test(url)?url:null};
+ }
  if(path==='lyrics')return {lyrics:await lyrics(data)};
  if(path==='catalog'){
    try{return await catalog(data.term)}

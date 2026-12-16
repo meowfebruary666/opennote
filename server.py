@@ -55,6 +55,10 @@ with closing(connect()) as db:
     """)
 
     columns = {r['name'] for r in db.execute('PRAGMA table_info(profiles)')}
+    if 'genres' not in columns:
+        db.execute("ALTER TABLE profiles ADD COLUMN genres TEXT NOT NULL DEFAULT ''")
+    if 'badges' not in columns:
+        db.execute("ALTER TABLE profiles ADD COLUMN badges TEXT NOT NULL DEFAULT '[]'")
     if 'note_text' not in columns:
         db.execute("ALTER TABLE profiles ADD COLUMN note_text TEXT NOT NULL DEFAULT ''")
     if 'apple' not in columns:
@@ -91,6 +95,7 @@ class Preferences(BaseModel):
     song: int = Field(ge=0,le=5)
     appleId: int | None = Field(default=None, ge=1, lt=10**12)
     noteText: str | None = Field(default=None, max_length=120)
+    genres: str | None = Field(default=None,max_length=120)
     display: str = Field(default='',max_length=24)
     updates: bool = False
     sharing: bool = False
@@ -99,6 +104,7 @@ class Preferences(BaseModel):
 class Credentials(BaseModel):
     model_config = ConfigDict(extra='forbid',strict=True)
     name: str = Field(max_length=20)
+    genres: str | None = Field(default=None,max_length=120)
     display: str = Field(default='',max_length=24)
     password: str = Field(max_length=128)
     signup: bool
@@ -133,9 +139,21 @@ def note_text(value):
     return text
 
 
+def music_genres(value):
+    names=list(dict.fromkeys(' '.join(g.lower().split()) for g in re.split('[,;，]',value or '') if g.strip()))
+    if (not 1<=len(names)<=8 or len(', '.join(names))>120 or
+        any(not re.fullmatch(r"[\w &+.'’()/-]{1,32}",g) or not any(c.isalnum() for c in g) for g in names)):
+        raise HTTPException(400,'enter 1–8 genres, separated by commas.')
+    return ', '.join(names)
+
+def role(row):
+    # Self-hosted installations bind the owner to one specific account.
+    owner=os.getenv('OPENNOTE_OWNER_LIBRARY','')
+    return 'owner' if owner and hmac.compare_digest(owner,hashlib.sha256(row['salt']).hexdigest()) else 'member'
+
 def view(row):
     if row is None: return None
-    return dict(noteText=row['note_text'],apple=json.loads(row['apple']) if row['apple'] else None,
+    return dict(genres=row['genres'],role=role(row),badges=json.loads(row['badges']),noteText=row['note_text'],apple=json.loads(row['apple']) if row['apple'] else None,
                 display=row['display'],library=hashlib.sha256(row['salt']).hexdigest(),name=row['name'],avatar=row['avatar'],song=row['song'],email=row['email'] or '',
                 updates=bool(row['updates']),sharing=bool(row['sharing']))
 
@@ -146,7 +164,7 @@ def me(req:Request):
 
 def contacts(db, uid):
     rows = db.execute("""
-        SELECT p.name, p.avatar, p.display,
+        SELECT p.name, p.avatar, p.display, CASE WHEN f.accepted=1 THEN p.badges END AS badges,
           CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.song END AS song,
           CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.apple END AS apple,
           CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.note_text ELSE '' END AS noteText,
@@ -156,7 +174,7 @@ def contacts(db, uid):
         ON p.id=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END
         WHERE f.sender=? OR f.recipient=? ORDER BY f.rowid DESC
         """, (uid,)*4)
-    return [{**row, 'apple': json.loads(row['apple']) if row['apple'] else None} for row in rows]
+    return [{**row, 'badges':json.loads(row['badges'] or '[]'), 'apple': json.loads(row['apple']) if row['apple'] else None} for row in rows]
 
 @app.get('/music/api/notes')
 def notes(req:Request):
@@ -225,8 +243,8 @@ def auth(req:Request, credentials:Credentials):
         if credentials.signup:
             apple = apple_note(credentials.appleId)
             try:
-                db.execute('INSERT INTO profiles (name,salt,verifier,avatar,song,apple,note_text,display) VALUES(?,?,?,?,?,?,?,?)',
-                           (name,salt,check,credentials.avatar,credentials.song,apple,note_text(credentials.noteText),display_name(credentials.display)))
+                db.execute('INSERT INTO profiles (name,salt,verifier,avatar,song,apple,note_text,display,genres) VALUES(?,?,?,?,?,?,?,?,?)',
+                           (name,salt,check,credentials.avatar,credentials.song,apple,note_text(credentials.noteText),display_name(credentials.display),music_genres(credentials.genres)))
             except sqlite3.IntegrityError:
                 raise HTTPException(409,'that username is taken.')
             row=db.execute('SELECT * FROM profiles WHERE name=?',(name,)).fetchone()
@@ -250,9 +268,34 @@ def settings(req:Request,p:Preferences):
         if not row: raise HTTPException(401,'please log in again.')
         apple = apple_note(p.appleId, row['apple'])
         text = row['note_text'] if p.noteText is None else note_text(p.noteText)
-        db.execute('UPDATE profiles SET avatar=?,song=?,apple=?,note_text=?,email=?,updates=?,sharing=?,display=? WHERE id=?',
-                   (p.avatar,p.song,apple,text,p.email if p.updates else None,p.updates,p.sharing,display,row['id']))
+        db.execute('UPDATE profiles SET avatar=?,song=?,apple=?,note_text=?,email=?,updates=?,sharing=?,display=?,genres=? WHERE id=?',
+                   (p.avatar,p.song,apple,text,p.email if p.updates else None,p.updates,p.sharing,display,row['genres'] if p.genres is None else music_genres(p.genres),row['id']))
         return view(user(db,req))
+
+class Badge(BaseModel):
+    model_config = ConfigDict(extra='forbid',strict=True)
+    name: str = Field(pattern=r'^[a-z0-9_]{3,20}$')
+    action: str = Field(pattern=r'^(award|remove)$')
+    symbol: str = Field(pattern=r'^(star|heart|bolt|moon|disc|wave|diamond|music)$')
+    label: str = Field(pattern=r'^[a-z0-9][a-z0-9 -]{0,23}$')
+
+@app.post('/music/api/badges')
+def grant_badge(req:Request,p:Badge):
+    with closing(connect()) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        me=user(db,req)
+        if not me or role(me)!='owner': raise HTTPException(403,'badge access required.')
+        if p.label.strip()!=p.label or re.search(r'\b(owner|admin|verified|member|writer|listener|collector|staff|official)\b',p.label):
+            raise HTTPException(400,'choose a custom badge name.')
+        target=db.execute('SELECT badges FROM profiles WHERE name=?',(p.name,)).fetchone()
+        if not target: raise HTTPException(404,'check the username.')
+        badges=json.loads(target['badges'])
+        updated=[b for b in badges if b['label']!=p.label]
+        if p.action=='award': updated.append(dict(label=p.label,symbol=p.symbol))
+        elif len(updated)==len(badges): raise HTTPException(404,'no badge with that name.')
+        if len(updated)>8: raise HTTPException(400,'remove a badge first.')
+        db.execute('UPDATE profiles SET badges=? WHERE name=?',(json.dumps(updated),p.name))
+        return {'ok':True}
 
 @app.post('/music/api/{action}')
 def leave(req:Request,action:str):

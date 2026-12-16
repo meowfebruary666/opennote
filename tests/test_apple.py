@@ -54,7 +54,7 @@ class AppleTests(unittest.TestCase):
             def join(name, apple=None):
                 user = TestClient(server.app,base_url='https://testserver',headers={'X-Opennote':'1'})
                 reply = user.post('/music/api/auth',json=dict(name=name,password=secrets.token_urlsafe(),
-                    signup=True,avatar=0,accepted=True,song=0,appleId=apple))
+                    genres='jazz',signup=True,avatar=0,accepted=True,song=0,appleId=apple))
                 self.assertEqual(reply.status_code,200)
                 return user
             with patch('catalog.read',return_value=json.dumps({'results':[self.item]})):
@@ -82,3 +82,13 @@ class AppleTests(unittest.TestCase):
                 note = bob.get('/music/api/notes').json()[0]
                 self.assertIsNone(note['apple'])
                 self.assertEqual(note['song'],3)
+                award=dict(action='award',name='bob',label='music club',symbol='disc')
+                self.assertEqual(alice.post('/music/api/badges',json=award).status_code,403)
+                owner=alice.get('/music/api/me').json()['me']
+                self.assertEqual(owner['genres'],'jazz')
+                with patch.dict(os.environ,OPENNOTE_OWNER_LIBRARY=owner['library']):
+                    self.assertEqual(bob.post('/music/api/badges',json=award).status_code,403)
+                    self.assertEqual(alice.post('/music/api/badges',json=award).status_code,200)
+                    self.assertEqual(alice.get('/music/api/notes').json()[0]['badges'][0]['label'],'music club')
+                    self.assertEqual(bob.get('/music/api/me').json()['me']['badges'][0]['symbol'],'disc')
+                    self.assertEqual(alice.post('/music/api/badges',json={**award,'action':'remove'}).status_code,200)

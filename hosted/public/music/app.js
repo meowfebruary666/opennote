@@ -1,6 +1,7 @@
 import {syncWords} from './sync.js';
 import {verificationForm} from './verification.js';
-import {badges} from './badges.js';
+import {welcome,enter,firstVisit,genres,genreField,observe,clearStyle,styleEditor,suggestions} from './taste.js';
+import {badges,marks,badgeEditor} from './badges.js';
 import {displayName,signupName,guestName} from './display.js';
 import {face,savedPhoto,photoPicker} from './photo.js';
 import {catalog,resolveNote} from './catalog.js?v=2';
@@ -29,7 +30,7 @@ function toast(msg){
 async function request(path,data){
  if(path==='catalog')return catalog(data.term);
  const headers={'X-Opennote':'1'};
- if(signed&&(path.startsWith('email-')||['settings','friends','notes','delete'].includes(path)))headers['X-Opennote-Profile']=me.library;
+ if(signed&&(path.startsWith('email-')||['settings','friends','notes','delete','badges'].includes(path)))headers['X-Opennote-Profile']=me.library;
  if(data)headers['Content-Type']='application/json';
  const res=await fetch('api/'+path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined,
    credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'same-origin'});
@@ -93,7 +94,7 @@ function showPage(page){
  window.scrollTo(0,0);
 }
 all('[data-page]').forEach(el=>el.onclick=()=>showPage(el.dataset.page));
-let authenticated=false,mailReady=false;
+let authenticated=false,mailReady=false,ownerInvite=false;
 function renderSession(){
  const session=$('#session');
  session.replaceChildren();
@@ -163,6 +164,7 @@ function renderNotes(){
   const song=track?'<span class="title">'+escapeHtml(track.title)+'</span> <span class="artist">– '+escapeHtml(track.artist)+'</span>':noteText?'':'<span class="artist">no note</span>';
   card.innerHTML='<span class="dash" aria-hidden="true">—</span><span class="face" aria-hidden="true"></span><span class="copy"><strong>'+escapeHtml(person)+'</strong>'+(song?'<span class="delimiter">; </span>'+song:'')+'</span>';
   face(card.querySelector('.face'),person,i?null:me.photo);
+  marks(card.querySelector('strong'),people[i].badges);
   if(i?people[i].verified:me.verifiedEmail){
     const mark=document.createElement('span');
     mark.className='verifiedMark';mark.title='verified email';mark.setAttribute('aria-label','verified email');
@@ -238,8 +240,11 @@ function music(found=null){
  const value=$('#query').value.toLowerCase().trim(), area=$('#results');
  area.querySelectorAll("img").forEach(img=>assignImage(img,null));area.replaceChildren();
  const saved=me.apple&&!previews.some(t=>sameTrack(t,me.apple))?[me.apple]:[];
- const matches=found||[...locals,...saved,...previews].filter(t=>
+ const available=found||[...locals,...saved,...previews].filter(t=>
    value.split(/\s+/).every(word=>(t.title+' '+t.artist+' '+(t.album||'')).toLowerCase().includes(word)));
+ const matches=suggestions(me,available,genre=>{
+   $('#query').value=genre;music();$('#catalog').click();
+ });
  for(const t of matches){
   const row=document.createElement('div');row.className='row';
   const selected=sameTrack(note(),t);
@@ -509,6 +514,7 @@ function deviceInfo(track){
   });
  }catch{}
 }
+let stopTracking;
 function play(track,autoplay=true){
  stopListening();
  const entering=player.hidden;
@@ -524,7 +530,9 @@ function play(track,autoplay=true){
  if(entering&&autoplay)fullscreen();
  if(mediaUrl)URL.revokeObjectURL(mediaUrl);
  mediaUrl=track.file?URL.createObjectURL(track.file):null;
+ stopTracking?.();
  audio.src=mediaUrl||track.src;
+ stopTracking=observe(audio,track,me);
  const selected=sameTrack(track,note());
  clock();textMode();
  $('#track').textContent=track.title;$('#artist').textContent=track.artist+(track.preview?' · apple music preview':'');
@@ -544,6 +552,7 @@ function startAudio(){
  audio.play().catch(e=>{if(e.name!=='AbortError')toast('can’t play this audio. try another song.')});
 }
 function closePlayer(){
+ stopTracking?.();
  stopListening();
  if(ownsFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
  if(dialog.open&&dialog.dataset.sheet==='lyrics')dialog.close();
@@ -814,6 +823,7 @@ const policies={
  terms:'<h2>terms of service</h2><p>effective december 14, 2026</p><h3>using opennote</h3><p>opennote is a music player for personal use. you can listen as a guest or create a profile. keep your login private and choose a username that does not impersonate someone else.</p><h3>music and notes</h3><p>guests see their own note on this device. signed-in listeners see their own note and one row per accepted friend. apple music notes use available previews. open the apple music link in the lyrics menu to hear the full song if available. only use audio and lyrics you have permission to use. you keep your rights to your own files.</p><h3>sharing</h3><p>if you turn sharing on, accepted friends can see your selected song and note text. when you request or accept a friendship, both of you see each other’s username, chosen display name and avatar. use a nickname, not contact details. don’t harass others or disrupt the service. turn sharing off at any time in profile.</p><h3>availability</h3><p>this is a preview. service and stored data may change or become unavailable. keep copies of your own music. you can stop using opennote or delete your account in profile.</p>',
  privacy:'<h2>privacy policy</h2><p>effective december 14, 2026</p><h3>your account</h3><p>custom photos and font choices stay on this device.</p><p>opennote stores your username, optional display name, friend requests, friendships, site-specific sign-in identifier, selected avatar, catalog song, note text and preferences on this server. chatgpt manages sign-in. opennote counts recent friend requests to limit spam. opennote does not ask for your chatgpt password.</p><h3>email</h3><p>updates are off by default. updates and verification are separate. requesting a code sends your address to resend for delivery. the code expires after ten minutes. accepted friends see a verification badge, never your address. unverified addresses are cleared after expiry on the next send request. turn off updates and remove the verification email separately to erase both addresses.</p><h3>music on your device</h3><p>imported songs, cover images and lyrics stay in this browser’s local storage and are never uploaded by opennote. they may be accessible to others with access to your device. guest imports, note text, avatar and selected guest song id are shared by guests on this browser. apple music previews load from apple when available. remove them in the note tab or clear site data.</p><h3>visibility and retention</h3><p>account notes are private unless you enable sharing. friend requests share your username, display name and avatar with the other person. sharing your note makes its text and song visible to accepted friends only. removing a friend ends that access. opennote uses no advertising or analytics trackers. album art and previews load from apple, which receives your network address. your browser sends searches and song or album ids directly to apple. the server stores the id of a selected apple music song. optional portrait lookup for imports sends the artist and album or title. no files are sent. opennote requests lyrics from lrclib for previews using recording ids or song details. if that fails, genius receives the artist and title. for imports, online searches run when you enable them or tap find lyrics. timing adjustments for previews are saved in this browser. hosting infrastructure may process connection data. deleting an account removes its profile and friendships on this server and its imports on this browser. clear site data on any other device separately.</p>'
 };
+policies.privacy+='<h3>music style and badges</h3><p>your genres are saved with your profile. recent genre tags stay on this device until you reset them or delete your profile here. tapping a genre searches apple music. custom badges appear on your profile and next to notes for accepted friends.</p>';
 const policyLinks='<div class="links"><button data-policy="terms">terms of service</button><button data-policy="privacy">privacy policy</button></div>';
 document.addEventListener('click',e=>{
  const page=e.target.closest('[data-policy]')?.dataset.policy;
@@ -823,12 +833,19 @@ function auth(){
  if(!authenticated){location.assign('/signin-with-chatgpt?return_to=/music/');return}
  modal(`<h2>sign up</h2><form><label>username<input name="name" required minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]{3,20}" autocapitalize="off" placeholder="your username"></label><label class="consent"><input type="checkbox" required name="terms"><span>i agree to the <button type="button" data-policy="terms">terms of service</button> and have read the <button type="button" data-policy="privacy">privacy policy</button>.</span></label><p class="error" role="alert"></p><button class="pill">create profile</button></form>`);
  signupName($('#content form'),me.display);
+ genreField($('#content form'));
+ if(ownerInvite){
+   const name=$('#content form').elements.name;
+   name.value='siberia';
+   const hint=document.createElement('small');hint.textContent='@siberia is reserved for you. use it to activate owner tools.';
+   name.after(hint);
+ }
  $('#content form').onsubmit=async e=>{
    e.preventDefault();const form=e.currentTarget,fields=new FormData(form);const submit=form.querySelector('.pill');
    submit.disabled=true;
    try{
-     me=await request('auth',{display:displayName(fields.get('display')||''),name:fields.get('name').toLowerCase(),accepted:fields.has('terms'),noteText:me.noteText,appleId:me.apple?.appleId??null,avatar:me.avatar});
-     signed=true;await loadLibrary();renderSession();dialog.close();showPage('home');toast('hello '+(me.display||me.name));
+     me=await request('auth',{genres:genres(fields.get('genres')),display:displayName(fields.get('display')||''),name:fields.get('name').toLowerCase(),accepted:fields.has('terms'),noteText:me.noteText,appleId:me.apple?.appleId??null,avatar:me.avatar});
+     signed=true;enter();await loadLibrary();renderSession();dialog.close();showPage('home');toast('hello '+(me.display||me.name));
    }catch(error){form.querySelector('.error').textContent=error.message}
    finally{submit.disabled=false}
  };
@@ -862,7 +879,23 @@ function renderFriends(){
 function profile(){
  const section=$('#settings');
  section.innerHTML='<div class="account"><button type="button" class="face" id="photoButton" aria-label="choose profile photo"></button><div><strong>'+escapeHtml(me.display||me.name)+'</strong><small>'+(signed?'@'+escapeHtml(me.name):'guest profile')+'</small></div><button class="text" id="change">change song</button></div><div class="photoTools"><input id="photoFile" type="file" accept="image/*" hidden><button class="text" id="editPhoto">add photo</button><button class="text" id="clearPhoto" hidden>remove</button></div><small id="photoStatus" role="status"></small>';
- if(signed)$('#photoStatus').after(badges(me,note(),locals.length));
+ if(signed){
+   $('#photoStatus').after(badges(me,note(),locals.length));
+   styleEditor(section,me,modal,async (choices,reset)=>{
+     await save({genres:choices});
+     if(reset)clearStyle(me);
+     dialog.close();profile();toast('music style updated');
+   });
+   badgeEditor(section,me,modal,false,async change=>{
+     await request('badges',change);
+     if(change.name===me.name){
+       const updated=await request('me');
+       if(updated.me?.library===me.library)me={...updated.me,photo:me.photo};
+     }
+     dialog.close();profile();refreshNotes();
+     toast(change.action==='award'?'badge awarded':'badge removed');
+   });
+ }
  const owner=localKey();
  photoPicker(section,me,modal,async photo=>{
    if(owner!==localKey())return;
@@ -941,6 +974,7 @@ async function leave(action){
  try{
    const key=localKey();
    await request(action,{});
+   if(action==='delete')clearStyle(me);
    if(action==='delete')try{localStorage.removeItem('opennote-art-'+key);localStorage.removeItem('opennote-fonts-'+key)}catch{}
    if(action==='delete')await Promise.all([library('delete',key),library('delete','photo:'+key)]).catch(()=>toast('clear site data to remove local files.'));
    signed=false;me=guest();others=[];await restoreGuestNote();await loadLibrary();dialog.close();renderSession();showPage('home');
@@ -1093,7 +1127,7 @@ function removeSong(track){
 async function init(){
  try{
   const result=await request('me');
-  mailReady=!!result.mailReady;authenticated=!!result.authenticated; if(result.me){signed=true;me=result.me}
+  ownerInvite=!!result.ownerInvite;mailReady=!!result.mailReady;authenticated=!!result.authenticated; if(result.me){signed=true;me=result.me}
  }catch{toast('accounts unavailable. listening as a guest.')}
  if(!signed)await restoreGuestNote();
  await loadLibrary();renderSession();home();refreshNotes();
@@ -1105,4 +1139,13 @@ function directPreview(){
 }
 window.addEventListener('hashchange',directPreview);
 window.addEventListener('pageshow',e=>{if(e.persisted&&signed)location.reload()});
-init().then(directPreview);
+init().then(()=>{
+ directPreview();
+ if(signed||!player.hidden)enter();
+ else if(firstVisit())welcome(auth,()=>{
+     if(!authenticated){location.assign('/signin-with-chatgpt?return_to=/music/');return}
+     auth();
+     $('#content h2').textContent='finish signing up';
+     $('#content .error').textContent='you’re signed in with chatgpt. create your first opennote profile here.';
+   });
+});

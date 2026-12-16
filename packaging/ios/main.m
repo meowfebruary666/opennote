@@ -18,6 +18,7 @@
         return;
     }
     NSURL *url = 0;
+    BOOL portrait = [path hasPrefix:@"portrait/"];
     BOOL songPage = [path hasPrefix:@"genius/"];
     if (songPage && [path hasSuffix:@"-lyrics"] && path.length <= 226) {
         NSString *slug = [path substringFromIndex:7];
@@ -29,6 +30,13 @@
             }
         }
         url = [NSURL URLWithString:[@"https://genius.com/" stringByAppendingString:slug]];
+    } else if (portrait && path.length>9 && path.length<=21) {
+        NSString *album = [path substringFromIndex:9];
+        for (unsigned long i=0; i<album.length; i++) {
+            unsigned short c=[album characterAtIndex:i];
+            if (c<(i?'0':'1') || c>'9') { reply(0, @"invalid album"); return; }
+        }
+        url = [NSURL URLWithString:[@"https://music.apple.com/us/album/" stringByAppendingString:album]];
     } else if ([path hasPrefix:@"search?"] || [path hasPrefix:@"lookup?"]) {
         url = [NSURL URLWithString:[@"https://itunes.apple.com/" stringByAppendingString:path]];
     }
@@ -36,6 +44,7 @@
     [[[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSString *json = 0;
         if (!error && data.length && data.length <= 3000000 &&
+            (!portrait || [response.URL.absoluteString hasPrefix:@"https://music.apple.com/"]) &&
             (!songPage || [response.URL.absoluteString hasPrefix:@"https://genius.com/"])) {
             json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
         }

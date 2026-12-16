@@ -198,7 +198,7 @@ export function framing(w,h,ratio,focus,layout){
  return {
    width,height,
    left:Math.round(clamp(w*.5-fx*width,w-width,0)),
-   top:Math.round(clamp(h*.54-fy*height,h-height,0))
+   top:Math.round(clamp(h*(layout==='photo' ? .5 : .54)-fy*height,h-height,0))
  };
 }
 
@@ -252,20 +252,50 @@ function portraitScene(stage,img,w,h){
  stage.hidden=false;
 }
 
-// Unknown albums use a crop with the screen's aspect ratio. Constrain
-// off-center selections so a high-contrast corner cannot dominate a sleeve.
-async function autoFocus(img,w,h){
+// Scan along the axis that would be clipped. Find the window retaining
+// the most visible edges, including a safety margin for the breathing motion.
+// Blank borders are expendable. Lettering or subjects near both edges aren't.
+export function safeFocus(data,width,height,fraction,horizontal){
+ const size=horizontal?width:height, span=Math.floor(size*fraction);
+ if(span<12)return null;
+ const energy=new Float64Array(size);
+ for(let y=1;y<height;y++)for(let x=1;x<width;x++){
+   const k=4*(y*width+x);
+   let delta=0;
+   for(let c=k;c<k+3;c++){
+     delta=Math.max(delta,Math.abs(data[c]-data[c-4]),Math.abs(data[c]-data[c-width*4]));
+   }
+   energy[horizontal?x:y]+=Math.max(0,delta-12);
+ }
+ const total=energy.reduce((a,b)=>a+b,0);
+ if(total<size*8)return null;
+ const pad=Math.ceil(span*.035);
+ let retained=-1,center=.5;
+ for(let i=0;i+span<=size;i++){
+   let score=0;
+   for(let j=i+(i?pad:0);j<i+span-(i+span<size?pad:0);j++)score+=energy[j];
+   const focus=(i+span/2)/size;
+   if(score>retained||(score===retained&&Math.abs(focus-.5)<Math.abs(center-.5))){
+     retained=score;center=focus;
+   }
+ }
+ if(retained<total*.965)return null;
+ return horizontal?[center,.5]:[.5,center];
+}
+function automaticFrame(img,w,h){
  const sw=img.naturalWidth,sh=img.naturalHeight;
  const scale=Math.min(1,240/Math.max(sw,sh));
+ const ratio=sw/sh,screen=w/h;
+ const fraction=Math.min(screen/ratio,ratio/screen);
+ if(fraction>=.975)return [.5,.5];
+ if(sw<w*.65||sh<h*.65)return null;
  const sample=document.createElement('canvas');
  sample.width=Math.max(1,Math.round(sw*scale));
  sample.height=Math.max(1,Math.round(sh*scale));
- sample.getContext('2d').drawImage(img,0,0,sample.width,sample.height);
- const fit=Math.min(sample.width/w,sample.height/h);
- const {topCrop:r}=await crop(sample,{width:Math.max(1,Math.round(w*fit)),
-  height:Math.max(1,Math.round(h*fit)),minScale:1,maxScale:1,step:5});
- if(!r?.width)return [.5,.5];
- return [clamp((r.x+r.width/2)/sample.width,.28,.72),clamp((r.y+r.height/2)/sample.height,.28,.72)];
+ const ctx=sample.getContext('2d');
+ ctx.drawImage(img,0,0,sample.width,sample.height);
+ const {data}=ctx.getImageData(0,0,sample.width,sample.height);
+ return safeFocus(data,sample.width,sample.height,fraction,ratio>screen);
 }
 
 // Build progressively softer versions of a sleeve. Sample from the edges
@@ -363,15 +393,26 @@ export function showArt(img,track,audio,reduce,onPalette){
  if(!art)return ()=>{};
  let frame,last=-1,alive=true;
  const stage=sleeve.querySelector('canvas');
- async function layout(){
+ function layout(){
    if(!alive||!img.naturalWidth)return;
    const w=panel.clientWidth,h=panel.clientHeight;
    const ratio=img.naturalWidth/img.naturalHeight;
-   const mode=track.manualFocus?'photo':track.layout;
-   const focus=track.focus||(shouldCenter(w,h,ratio,mode)?[.5,.5]:await autoFocus(img,w,h).catch(()=>[.5,.5]));
+   let mode=track.manualFocus?'photo':track.layout;
+   let focus=track.focus||[.5,.5];
+   if(mode==='currents'&&w>h)mode='centered';
+   if(!mode||(mode==='sky'&&!(w<h&&ratio<.9))){
+     let safe=null;
+     try{safe=automaticFrame(img,w,h)}catch{} // Cross-origin pixels may be unavailable.
+     if(!safe&&variant&&source===track.portrait&&track.cover&&source!==track.cover){
+       // A tall frame that still won't fit is less useful than the original.
+       retry=null;load();return;
+     }
+     mode=safe?'photo':'centered';
+     if(safe)focus=safe;
+   }
    if(!alive)return;
    const rect=framing(w,h,ratio,focus,mode);
-   panel.dataset.layout=rect.centered?'centered':mode||'full';
+   panel.dataset.layout=rect.centered?'centered':mode==='photo'?'full':mode;
    img.style.visibility='';
    img.style.maskImage=img.style.webkitMaskImage='none';
    stage.hidden=true;
@@ -413,11 +454,11 @@ export function showArt(img,track,audio,reduce,onPalette){
    frame=requestAnimationFrame(move);
  }
  img.onload=layout;
- let retry;
+ let retry,source;
  function load(){
    if(!alive)return;
    if(!retry&&!sources.length){panel.classList.add('noArtwork');onPalette?.({});return}
-   const next=retry||sources.shift();
+   const next=source=retry||sources.shift();
    if(!retry&&typeof next==='string'&&next.startsWith('https://')){
      img.crossOrigin='anonymous';
      retry=next;

@@ -130,9 +130,35 @@ async function portrait(n){
  const url=m?.[1].replace('{w}','1200').replace('{h}','1600').replace('{f}','jpg');
  return /^https:\/\/is[1-5]-ssl\.mzstatic\.com\/image\/thumb\/[a-zA-Z0-9._%/~+-]+$/.test(url)?url:null;
 }
+function genres(value){
+ check(typeof value==='string'&&value.length<=120);
+ const tags=[...new Set(value.toLowerCase().split(/[,;，]/).map(g=>g.trim().replace(/\s+/g,' ')).filter(Boolean))];
+ check(tags.length&&tags.length<=8&&tags.join(', ').length<=120&&tags.every(g=>
+   g.length<=32&&/[\p{L}\p{N}]/u.test(g)&&/^[\p{L}\p{M}\p{N} &+.'’()/-]+$/u.test(g)),'enter 1–8 genres, separated by commas.');
+ return tags.join(', ');
+}
+async function badgeAction(sql,me,p){
+ check(['owner','admin'].includes(me.role),'badge access required.',403);
+ fields(p,['name','action','symbol','label']);
+ check(username(p.name)&&['award','remove'].includes(p.action));
+ check(['star','heart','bolt','moon','disc','wave','diamond','music'].includes(p.symbol));
+ check(typeof p.label==='string'&&/^[a-z0-9][a-z0-9 -]{0,23}$/.test(p.label)&&p.label.trim()===p.label&&
+   !/\b(owner|admin|verified|member|writer|listener|collector|staff|official)\b/.test(p.label),'choose a custom badge name.');
+ const target=await sql('SELECT uid,library,badges,revision FROM profiles WHERE name=?',p.name).first();
+ check(target,'check the username.',404);
+ const before=JSON.parse(target.badges),after=before.filter(b=>b.label!==p.label);
+ if(p.action==='award')after.push({label:p.label,symbol:p.symbol});
+ else check(before.length!==after.length,'no badge with that name.',404);
+ check(after.length<=8,'remove a badge first.');
+ const result=await sql(`UPDATE profiles SET badges=?,revision=revision+1 WHERE uid=? AND library=? AND revision=?
+   AND EXISTS(SELECT 1 FROM profiles WHERE uid=? AND library=? AND role IN ('owner','admin'))`,
+   JSON.stringify(after),target.uid,target.library,target.revision,me.uid,me.library).run();
+ check(result.meta.changes,stale,409);
+ return json({ok:true});
+}
 function view(p){
  if(!p)return null;
- return {revision:p.revision,name:p.name,display:p.display,library:p.library,avatar:p.avatar,song:0,apple:JSON.parse(p.apple),noteText:p.note_text,
+ return {genres:p.genres,role:p.role,badges:JSON.parse(p.badges),revision:p.revision,name:p.name,display:p.display,library:p.library,avatar:p.avatar,song:0,apple:JSON.parse(p.apple),noteText:p.note_text,
    verifiedEmail:p.verified_email||'',email:p.email||'',sharing:!!p.sharing,updates:!!p.updates};
 }
 function mailReady(env){
@@ -204,19 +230,23 @@ async function api(req,env,route){
    LEFT JOIN verification v ON p.uid=v.uid AND v.verified=1 WHERE p.uid=?`,uid).first();
  async function friends(){
   const {results}=await sql(`SELECT p.name,p.avatar,p.display,
+   CASE WHEN f.accepted=1 THEN p.badges END AS badges,
    EXISTS (SELECT 1 FROM verification v WHERE v.uid=p.uid AND v.verified=1 AND f.accepted=1) AS verified,
    CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.apple END AS apple,
    CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.note_text ELSE '' END AS noteText,
    CASE WHEN f.accepted=1 THEN 'friend' WHEN f.sender=? THEN 'sent' ELSE 'received' END AS status
    FROM friends f JOIN profiles p ON p.uid=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END
    WHERE f.sender=? OR f.recipient=? ORDER BY f.created DESC`,uid,uid,uid,uid).all();
-  return results.map(r=>({...r,apple:JSON.parse(r.apple)}));
+  return results.map(({badges,...r})=>({...r,...(badges?{badges:JSON.parse(badges)}:{}),apple:JSON.parse(r.apple)}));
  }
  const site=req.headers.get('sec-fetch-site');
  check(!site||site==='same-origin'||site==='none','invalid request.',403);
  const origin=req.headers.get('origin');
  check((!origin&&req.method==='GET')||origin===new URL(req.url).origin,'invalid origin.',403);
- if(req.method==='GET'&&route==='me')return json({me:uid?view(await profile()):null,authenticated:!!uid,mailReady:mailReady(env)});
+ // Only the platform supplies these headers. Bind the initial reservation to
+ // the site owner's verified sign-in, then authorize by the stored uid's role.
+ const owner=!!uid&&!!env.OPENNOTE_OWNER_EMAIL&&req.headers.get('oai-authenticated-user-email')?.trim().toLowerCase()===env.OPENNOTE_OWNER_EMAIL.trim().toLowerCase();
+ if(req.method==='GET'&&route==='me')return json({ownerInvite:owner,me:uid?view(await profile()):null,authenticated:!!uid,mailReady:mailReady(env)});
  check(req.method===(route==='notes'?'GET':'POST'),'method not allowed.',405);
  const p=req.method==='POST'?await payload(req):{};
  if(route==='lyrics'||route==='portrait'||route==='genius'){
@@ -233,11 +263,13 @@ async function api(req,env,route){
  check(uid,'sign in to continue.',401);
  const me=await profile();
  if(route==='auth'){
-  fields(p,['name','accepted','avatar','appleId','noteText','display']);
+  fields(p,['genres','name','accepted','avatar','appleId','noteText','display']);
   check(!me&&p.accepted===true&&username(p.name),'choose a username and accept the terms.');
   check(matchAvatar(p.avatar));
-  const result=await sql('INSERT OR IGNORE INTO profiles(uid,name,avatar,library,apple,note_text,display) VALUES (?,?,?,?,?,?,?)',
-    uid,p.name,p.avatar,crypto.randomUUID(),selection(p.appleId),noteText(p.noteText??''),displayName(p.display??'')).run();
+  check(p.name!=='siberia'||owner,'that username is reserved.',403);
+  const role=owner&&p.name==='siberia'?'owner':'member';
+  const result=await sql('INSERT OR IGNORE INTO profiles(uid,name,avatar,library,apple,note_text,display,genres,role) VALUES (?,?,?,?,?,?,?,?,?)',
+    uid,p.name,p.avatar,crypto.randomUUID(),selection(p.appleId),noteText(p.noteText??''),displayName(p.display??''),genres(p.genres),role).run();
   check(result.meta.changes,'that name is taken.',409);
   return json(view(await profile()));
  }
@@ -247,8 +279,9 @@ async function api(req,env,route){
  check(req.headers.get('X-Opennote-Profile')===me.library,stale,409);
  if(['email-send','email-confirm','email-remove'].includes(route))return verification(env,sql,me,route,p);
  if(route==='notes')return json(await friends());
+ if(route==='badges')return badgeAction(sql,me,p);
  if(route==='settings'){
-  fields(p,['avatar','display','appleId','noteText','sharing','updates','email','revision']);
+  fields(p,['genres','avatar','display','appleId','noteText','sharing','updates','email','revision']);
   check(p.revision===me.revision,stale,409);
   if('avatar' in p)check(matchAvatar(p.avatar));
   if('sharing' in p)check(typeof p.sharing==='boolean');
@@ -257,9 +290,9 @@ async function api(req,env,route){
    check(typeof p.updates==='boolean');
    if(p.updates)check(typeof p.email==='string'&&p.email.length<=254&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email),'check your email.');
   }
-  const result=await sql(`UPDATE profiles SET avatar=?,display=?,apple=?,note_text=?,sharing=?,updates=?,email=?,revision=revision+1
+  const result=await sql(`UPDATE profiles SET genres=?,avatar=?,display=?,apple=?,note_text=?,sharing=?,updates=?,email=?,revision=revision+1
     WHERE uid=? AND library=? AND revision=?`,
-    p.avatar??me.avatar,p.display??me.display,'appleId' in p?selection(p.appleId):me.apple,
+    'genres' in p?genres(p.genres):me.genres,p.avatar??me.avatar,p.display??me.display,'appleId' in p?selection(p.appleId):me.apple,
     'noteText' in p?noteText(p.noteText):me.note_text,Number(p.sharing??me.sharing),Number(p.updates??me.updates),
     'updates' in p?(p.updates?p.email:null):me.email,uid,me.library,me.revision).run();
   check(result.meta.changes,stale,409);

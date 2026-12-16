@@ -27,14 +27,33 @@ public final class MainActivity extends Activity {
         String path = url.getPath();
         if (path == null || path.contains("..") || !"https".equals(url.getScheme())) return error();
         try {
-            if (path.matches("/genius/[a-zA-Z0-9-]{1,212}-lyrics")) {
-                URL urlPage=new URL("https://genius.com/"+path.substring(8));
+            boolean portrait=path.matches("/portrait/[1-9][0-9]{0,11}");
+            if (portrait || path.matches("/genius/[a-zA-Z0-9-]{1,212}-lyrics")) {
+                URL urlPage=new URL(portrait ? "https://music.apple.com/us/album/"+path.substring(10)
+                        : "https://genius.com/"+path.substring(8));
                 HttpURLConnection con=(HttpURLConnection)urlPage.openConnection();
                 con.setConnectTimeout(5000);
                 con.setReadTimeout(6000);
                 con.setInstanceFollowRedirects(false);
                 try {
-                    if (con.getResponseCode()!=200 || con.getContentLengthLong()>3000000) return error();
+                    int status=con.getResponseCode();
+                    // Numeric Apple album URLs redirect to a canonical slug.
+                    if (portrait && (status==301 || status==302 || status==307 || status==308)) {
+                        String location=con.getHeaderField("Location");
+                        if (location==null) return error();
+                        URL next=new URL(urlPage,location);
+                        if (!"https".equals(next.getProtocol()) || !"music.apple.com".equals(next.getHost())
+                                || next.getUserInfo()!=null || next.getPort()!=-1
+                                || !next.getPath().startsWith("/us/album/")
+                                || !next.getPath().endsWith("/"+path.substring(10))) return error();
+                        con.disconnect();
+                        con=(HttpURLConnection)next.openConnection();
+                        con.setConnectTimeout(5000);
+                        con.setReadTimeout(6000);
+                        con.setInstanceFollowRedirects(false);
+                        status=con.getResponseCode();
+                    }
+                    if (status!=200 || con.getContentLengthLong()>3000000) return error();
                     try (InputStream stream=con.getInputStream()) {
                         ByteArrayOutputStream body=new ByteArrayOutputStream();
                         byte[] buf=new byte[16384];
