@@ -1,40 +1,61 @@
 import {lookup,songInfo} from './lookup.js';
 import {lyrics} from './tracks.js';
+import {recording,wordTimes,separateVocals} from './recordings.js';
+import {matchPreview,transcribedLines} from './alignment.js';
 
-// Preview start times are positions in the corresponding full recording.
-// A different edit of the same song can start at a different verse.
-const clips={
- 'exit-music':[34274747,30.2],
- 'apple-1097861833':[34274747,30.2],
- 'apple-1109715293':[33984,30.2],
- 'apple-1442846038':[571255,45.35],
- 'apple-1440838708':[303911,77.35],
- 'apple-617154366':[3735335,48.25],
- 'apple-1122782283':[7754279,52.4]
-};
 const cache=new Map();
 export function timedLines(lines,offset,duration){
- const shifted=lines.map(line=>{
+ if(!Number.isFinite(offset))return [];
+ const shifted=lines.filter(line=>Number.isFinite(line.time)||Number.isFinite(line.fraction)).map(line=>{
    const cue={text:line.text,time:(line.time??line.fraction*duration)-offset};
-   if(line.words)cue.words=line.words.map(w=>({...w,at:w.at-offset,end:w.end==null?null:w.end-offset}));
+   if(Number.isFinite(line.end))cue.end=line.end-offset;
+   if(line.words){
+     cue.words=line.words.map(w=>({...w,at:w.at-offset,end:w.end==null?null:w.end-offset}));
+     if(cue.time<0&&cue.words.some(w=>w.at>=0)){
+       cue.words=cue.words.filter(w=>w.end==null||w.end>0);
+       cue.text=cue.words.map(w=>w.value).join(' ');
+     }
+   }
    return cue;
  });
  const first=shifted.findLastIndex(l=>l.time<=0);
  const start=first>=0&&(shifted[first].time>=-6||shifted[first].words?.at(-1)?.end>0)?first:first+1;
- return shifted.slice(start).filter(line=>line.time<duration);
+ return shifted.slice(start).filter(line=>line.time<duration&&(line.end==null||line.end>0));
 }
 
 function timingKey(track,caption){
- return 'opennote-time-'+track.id+'-'+caption.id;
+ const key='opennote-time-'+track.id+'-'+caption.id;
+ return track.preview?key+'-'+(track.src?.split('/').at(-1)||'preview')+'-'+caption.timed:key;
+}
+function save(track,caption){
+ try{
+   const key=timingKey(track,caption);
+   if(caption.offset==null)localStorage.removeItem(key);
+   else localStorage.setItem(key,caption.partial?JSON.stringify(caption.lines.flatMap((line,i)=>
+     Number.isFinite(line.time)?[[i,line.time-caption.offset]]:[])):String(caption.offset));
+ }catch{}
+}
+function applyCues(caption,cues){
+ if(!Array.isArray(cues)||!cues.length||!cues.every(([i,t],k)=>
+   Number.isInteger(i)&&caption.lines[i]&&Number.isFinite(t)&&Math.abs(t)<120&&
+   (!k||(i>cues[k-1][0]&&t>cues[k-1][1]))))return false;
+ for(const line of caption.lines)delete line.time;
+ for(const [i,t] of cues)caption.lines[i].time=t;
+ caption.offset=0;
+ return true;
 }
 function restoreTiming(track,caption){
  caption.initial=caption.offset;
  caption.originalApproximate=caption.approximate;
  try{
    const saved=localStorage.getItem(timingKey(track,caption));
-   if(saved!==null&&Number.isFinite(Number(saved))&&Math.abs(Number(saved))<86400){
-     caption.offset=Number(saved);
-     caption.approximate=!caption.timed;
+   if(saved!==null){
+     if(caption.partial)applyCues(caption,JSON.parse(saved));
+     else if(Number.isFinite(Number(saved))&&Math.abs(Number(saved))<86400&&
+          timedLines(caption.lines,Number(saved),track.duration).length){
+       caption.offset=Number(saved);
+       caption.approximate=!caption.timed;
+     }
    }
  }catch{}
  return caption;
@@ -47,18 +68,19 @@ export function importedCaption(track){
 }
 export function adjustTiming(track,caption,seconds){
  const reset=seconds===null;
+ if(!reset&&caption.offset==null)return false;
  const next=reset?caption.initial:Math.round((caption.offset+seconds)*1000)/1000;
- if(!timedLines(caption.lines,next,track.duration).length)return false;
+ if(!reset&&!timedLines(caption.lines,next,track.duration).length)return false;
  caption.offset=next;
- if(reset)caption.approximate=caption.originalApproximate;
- try{
-   if(reset)localStorage.removeItem(timingKey(track,caption));
-   else localStorage.setItem(timingKey(track,caption),String(next));
- }catch{}
+ if(reset){
+   caption.approximate=caption.originalApproximate;
+   if(caption.partial)for(const line of caption.lines)delete line.time;
+   try{localStorage.removeItem(timingKey(track,caption))}catch{}
+ }else if(caption.source!=='audio')save(track,caption);
  return true;
 }
 export async function fetchCaption(track,request){
- const clip=clips[track.id];
+ const clip=recording(track);
  const info=songInfo(track);
  const key=JSON.stringify([clip?.[0],info]);
  if(!cache.has(key)){
@@ -71,28 +93,69 @@ export async function fetchCaption(track,request){
  const result=await cache.get(key);
  if(!result)return null;
  let text=result.text.replace(/^\[\d+:\d+(?:\.\d+)?\][ \t]*♪[ \t]*$/gm,'');
+ let words=result.words;
  // The store preview uses the clean version of this recording.
- if(track.id==='apple-1442846038')text=text.replace(/\b(ass|shit|fuck|nigg[ae]r?s?)\b/gi,'•••');
- const lines=lyrics(text,true);
+ if(track.id==='apple-1442846038'){
+   const clean=s=>s?.replace(/\b(ass|shit|fuck|nigg[ae]r?s?)\b/gi,'•••');
+   text=clean(text);words=clean(words);
+ }
+ let lines=lyrics(text,true);
  if(!lines.length)return null;
  const timed=lines.every(l=>Number.isFinite(l.time));
- if(!timed){
-   const length=info.duration||Math.max(track.duration||30,lines.length*3.5);
-   for(const line of lines)line.time=line.fraction*length;
+ const partial=!!track.preview&&!timed;
+ if(timed){
+   wordTimes(lines,words);
+   if(clip?.[0]===result.id)lines=separateVocals(lines,result.id);
+ }else if(partial){
+   // A plain transcript has no timeline. Only show lines we have heard.
+   lines=lines.map(({text})=>({text}));
+ }else{
+   for(const line of lines)line.time=line.fraction*track.duration;
  }
- const marker=track.preview&&timed?(track.previewStart??clip?.[1]):0;
- const offset=marker??lines[0].time;
- const caption=restoreTiming(track,{lines,offset,id:result.id,timed,approximate:!timed||marker==null,source:result.source,url:result.url});
- if(!timedLines(lines,caption.offset,track.duration).length){
-   caption.offset=caption.initial=lines[0].time;
-   caption.approximate=caption.originalApproximate=true;
+ const known=clip&&clip[0]===result.id?clip[1]:null;
+ const marker=track.preview?(timed?track.previewStart??known:null):0;
+ const offset=Number.isFinite(marker)&&marker>=0&&timedLines(lines,marker,track.duration).length?marker:null;
+ return restoreTiming(track,{lines,offset,id:result.id,timed,partial,approximate:!timed||offset==null,source:result.source,url:result.url});
+}
+export function audioCaption(){
+ return {source:'audio',id:'audio',lines:[],timed:true,offset:null,initial:0,approximate:true,originalApproximate:true};
+}
+export function alignPreview(track,caption,tokens){
+ if(!track.preview||caption.offset!=null)return false;
+ const match=matchPreview(caption.lines,caption.timed,tokens);
+ if(!match){
+   const fragments=transcribedLines(tokens,caption.lines);
+   if(!fragments.length)return false;
+   if(caption.source==='audio'){
+     caption.lines=fragments;
+     caption.offset=0;
+   }else caption.fragments=fragments;
+   return true;
  }
- return caption;
+ if(caption.partial){
+   if(!applyCues(caption,match.cues))return false;
+ }else{
+   if(track.fullDuration&&match.offset+track.duration>track.fullDuration+2)return false;
+   if(!timedLines(caption.lines,match.offset,track.duration).length)return false;
+   caption.offset=match.offset;
+   caption.approximate=false;
+ }
+ save(track,caption);
+ return true;
 }
 export function lineAt(track,caption,index,t){
- const position=caption.lines[index]?.time;
- if(!Number.isFinite(position)||!Number.isFinite(t))return;
- caption.offset=position-t;
- caption.approximate=!caption.timed;
- try{localStorage.setItem(timingKey(track,caption),String(caption.offset))}catch{}
+ const line=caption.lines[index];
+ if(!line||!Number.isFinite(t)||t<0||t>=track.duration)return;
+ if(caption.partial){
+   // Keep only anchors that still occur in playback order after a correction.
+   for(const [i,row] of caption.lines.entries()){
+     if((i<index&&row.time>=t+caption.offset)||(i>index&&row.time<=t+caption.offset))delete row.time;
+   }
+   caption.offset??=0;
+   line.time=t+caption.offset;
+ }else{
+   caption.offset=line.time-t;
+   caption.approximate=caption.source==='audio';
+ }
+ if(caption.source!=='audio')save(track,caption);
 }

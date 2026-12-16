@@ -413,3 +413,6 @@ small,.hint,.links{color:var(--dim);font-size:14px;line-height:1.45}
 .timing{display:flex;flex-wrap:wrap;align-items:center;margin:15px 0;gap:8px;font-size:14px}
 .timing button{border:1px solid #fff2;padding:10px 12px;border-radius:20px}
 .timing output{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--dim)}
+.credit #syncStatus{display:block;font:600 14px dm,sans-serif;padding:7px 0 2px;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.credit #syncStatus[hidden],#lyricRows button[hidden]{display:none}
+#lyricRows button.matched{color:#ffc2a6}

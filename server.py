@@ -79,7 +79,7 @@ async def protect(req:Request, call_next):
     response = await call_next(req)
     if req.url.path.startswith('/music'):
         response.headers.update({
-         'Content-Security-Policy':"default-src 'self'; img-src 'self' blob: data: https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com; media-src 'self' blob: https://audio-ssl.itunes.apple.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
+         'Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data: https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com; connect-src 'self' https://audio-ssl.itunes.apple.com; media-src 'self' blob: https://audio-ssl.itunes.apple.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
          'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
          'Permissions-Policy':'microphone=(), camera=(), geolocation=()'})
     if api: response.headers['Cache-Control']='no-store'

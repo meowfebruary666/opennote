@@ -49,7 +49,8 @@ async function lyrics(q){
       Number(norm(b.albumName||'')===norm(q.album))-Number(norm(a.albumName||'')===norm(q.album))||
       Math.abs(a.duration-q.duration)-Math.abs(b.duration-q.duration))[0];
  const text=row?.syncedLyrics||row?.plainLyrics;
- return text&&text.length<=64000?{text,timed:!!row.syncedLyrics,id:row.id}:null;
+ return text&&text.length<=64000?{text,timed:!!row.syncedLyrics,id:row.id,
+   words:row.hasWordSync&&row.lyricsfile?.length<=250000?row.lyricsfile:undefined}:null;
 }
 window.opennoteMobile=async(path,data)=>{
  if(path==='genius'){

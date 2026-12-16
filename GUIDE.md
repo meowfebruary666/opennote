@@ -12,6 +12,8 @@ member, listener, writer and collector badges reflect your account, current song
 
 the [release](https://github.com/meowfebruary666/opennote/releases/latest) includes a signed android apk and an unsigned iphone ipa. use sign up on home or profile to create a device account. you stay signed in until you log out. the password protects your profile and note when signed out. choose add photo in profile to crop a picture. photos are saved on this device. imported music stays in local storage without password encryption. there is no password recovery or cloud backup. web accounts and friend lists are separate.
 
+the mobile build downloads and verifies the 32 mb whisper tiny.en weights once. to build offline, put ggml-tiny.en-q5_1.bin in `build/tiny.en-q5_1.bin`. the bundled worker can be rebuilt with `bash packaging/recognition/build.sh`.
+
 build from the repository root with python 3, imagemagick and esbuild 0.28.2 on your path. set `OPENNOTE_WEB_HOST` to your hosted opennote hostname without a scheme, port or path to include the online account link. leave it unset for offline accounts only.
 
 ### android 8 and later
@@ -42,6 +44,7 @@ use python 3.11 or newer.
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
+python packaging/model.py
 python server.py
 ```
 
@@ -52,6 +55,8 @@ sharing is off by default. only accepted friends can see shared notes. opting ou
 use https, request size limits and rate limits for public deployments. review the terms and privacy policy and add operator contact details before launch.
 
 ## hosted server
+
+run `python packaging/model.py` from the repository root before building the hosted client to include the verified speech weights.
 
 the worker in `hosted/` uses sites sign-in and a separate cloudflare d1 database. use node 24 for the in-memory tests and build.
 
@@ -76,7 +81,9 @@ add up to 120 characters, a song or both. search by title, artist or album, or p
 
 catalog playback uses short previews from apple’s us store. the local server accepts an optional `APPLE_MUSIC_DEVELOPER_TOKEN` and falls back to public itunes search. keep the token on the server. personal playlists and subscription playback are unavailable.
 
-opennote checks lrclib and then tries the public song page on genius. availability depends on the recording and the provider. if a preview has no known start time, lyrics begin at the first line. open the lyrics menu and tap the line you hear to align it. use earlier or later to adjust by 0.25 seconds, or reset to clear the adjustment on this device. enhanced lrc files support word timestamps and offset tags. plain lyrics use approximate timing.
+opennote checks lrclib and then tries the public song page on genius. availability depends on the recording and the provider. checked previews use their recording and exact audio asset. for other apple previews, the player tries to match a local english transcription to the provider’s lyrics. the first pass may take most of the clip. play again to see the saved timing from the start. it needs a browser with webassembly simd and a compatible audio decoder. no microphone or audio upload is used. if neither lyric provider has text, opennote can show timestamped phrases transcribed directly from the preview. these are labeled auto-transcribed and may contain errors. recognition results for up to ten previews stay in memory while the app is open.
+
+if the match is uncertain, open the lyrics menu, search for words you hear and tap the line as it starts. for plain previews only matched or tapped lines appear. timing is saved for that version of the preview on this device. use earlier or later to adjust by 0.25 seconds, or reset to clear the adjustment on this device. enhanced lrc files support word timestamps and offset tags. plain imported lyrics use approximate timing.
 
 imports use embedded lyrics. you can paste lyrics, add an lrc file or enable find missing lyrics for that track. online searches send song details to the providers. audio files stay on the device.
 

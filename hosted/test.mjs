@@ -79,7 +79,7 @@ await call('a','delete',{});
 assert.deepEqual(await call('b','notes'),[]);
 assert.equal((await call('a','me')).me,null);
 const html=await worker.fetch(new Request(origin+'/music/'),env);
-assert.match(html.headers.get('Content-Security-Policy'),/script-src 'self';/);
+assert.match(html.headers.get('Content-Security-Policy'),/script-src 'self' 'wasm-unsafe-eval';/);
 assert.equal(html.headers.get('X-Frame-Options'),'DENY');
 const frame=await worker.fetch(new Request(origin+'/music/api/catalog-frame'),env);
 assert.match(frame.headers.get('Content-Security-Policy'),/sandbox allow-scripts$/);

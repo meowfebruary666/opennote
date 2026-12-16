@@ -5,7 +5,7 @@ const securityHeaders={
  'X-Frame-Options':'DENY',
  'Cross-Origin-Resource-Policy':'same-origin'
 };
-const csp="default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; img-src 'self' blob: data: https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com; media-src 'self' blob: https://audio-ssl.itunes.apple.com";
+const csp="default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self'; img-src 'self' blob: data: https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com; connect-src 'self' https://audio-ssl.itunes.apple.com; media-src 'self' blob: https://audio-ssl.itunes.apple.com";
 const json=(data,status=200)=>Response.json(data,{status,headers:{
  ...securityHeaders,'Cache-Control':'private, no-store','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
 }});
@@ -112,7 +112,8 @@ async function lyrics(q){
    norm(r.artistName.split(',')[0])===norm(q.artist)&&(!q.duration||Math.abs(r.duration-q.duration)<=5)
    &&(r.syncedLyrics||r.plainLyrics));
  const text=row?.syncedLyrics||row?.plainLyrics;
- return text&&text.length<=64000?{text,timed:!!row.syncedLyrics,id:row.id}:null;
+ return text&&text.length<=64000?{text,timed:!!row.syncedLyrics,id:row.id,
+   words:row.hasWordSync&&row.lyricsfile?.length<=250000?row.lyricsfile:undefined}:null;
 }
 async function portrait(n){
  check(id(n));

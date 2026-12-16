@@ -1,6 +1,7 @@
 """Bundle the same client as a local page for Android and WKWebView."""
 from pathlib import Path
 import shutil
+from model import prepare
 import subprocess
 import json
 import os
@@ -20,14 +21,15 @@ shutil.copyfile('packaging/ios/interfaces.h',native/'interfaces.h')
 root = Path("build/web")
 shutil.rmtree(root, ignore_errors=True)
 root.mkdir(parents=True)
+prepare(root)
 for name in ['fonts','covers']:
     shutil.copytree(Path('public')/name,root/name)
 for name in ['style.css','opennote-192.png','logo.svg']:
     shutil.copyfile(Path('public')/name,root/name)
 shutil.copyfile('public/vendor/licenses.txt',root/'licenses.txt')
-policy = ("default-src 'none'; script-src 'self' file:; worker-src blob:; style-src 'self' file: 'unsafe-inline'; "
+policy = ("default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file: 'unsafe-inline'; "
           "font-src 'self' file:; img-src 'self' file: data: blob: https://*.mzstatic.com; "
-          "media-src blob: https://audio-ssl.itunes.apple.com; connect-src 'self' https://lrclib.net; "
+          "media-src blob: https://audio-ssl.itunes.apple.com; connect-src 'self' https://lrclib.net https://audio-ssl.itunes.apple.com; "
           "base-uri 'none'; form-action 'none'; frame-src 'none'")
 html=Path('public/index.html').read_text().replace('<head>',f'<head>\n<meta http-equiv="Content-Security-Policy" content="{policy}">')
 html=html.replace('<link rel="manifest" href="app.webmanifest">','').replace('type="module" src="app.js"','defer src="app.js"')
@@ -41,6 +43,10 @@ temp=Path('build/client')
 temp.mkdir(exist_ok=True)
 for path in Path('public').glob('*.js'):
     source=path.read_text()
+    if path.name=='listen.js':
+        worker=Path('public/vendor/recognizer.js').read_text()+'\n'+Path('public/listen-worker.js').read_text()
+        source='const listenWorker=URL.createObjectURL(new Blob(['+json.dumps(worker)+'],{type:"text/javascript"}));\n'+source
+        source=source.replace("new URL('./listen-worker.js',import.meta.url)","listenWorker")
     if path.name=='artwork.js':
         worker=bundle('public/vendor/tags.js')
         source='const tagWorker=URL.createObjectURL(new Blob(['+json.dumps(worker)+'],{type:"text/javascript"}));\n'+source

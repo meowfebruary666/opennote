@@ -4,7 +4,8 @@ import {displayName,signupName,guestName} from './display.js';
 import {face,savedPhoto,photoPicker} from './photo.js';
 import {catalog,resolveNote} from './catalog.js?v=2';
 import {songInfo} from './lookup.js';
-import {fetchCaption,timedLines,lineAt,adjustTiming,importedCaption} from './captions.js';
+import {recognize,hasTranscript} from './listen.js';
+import {audioCaption,alignPreview,fetchCaption,timedLines,lineAt,adjustTiming,importedCaption} from './captions.js';
 import {loadLettering,preferredFont,setFont,readTags,inspectCover,assignImage,thumbnail,showArt,matchFont,songFont,lettering,fontScenes,variation} from './artwork.js';
 import {lyrics,library,radiohead,albums} from './tracks.js';
 import {icon} from './icons.js';
@@ -393,9 +394,46 @@ function drawPlayer(){
 }
 let mediaUrl;
 let showLyrics=true,displayLines=[],caption=null,lyricState='',playId=0;
+let listening;
+function stopListening(){
+ listening?.abort();
+ listening=null;
+}
 function displayCaption(){
- displayLines=caption?.offset!=null?timedLines(caption.lines,caption.offset,current.duration):current.lines;
+ displayLines=caption?.fragments&&caption.offset==null?caption.fragments:
+   caption?timedLines(caption.lines,caption.offset,current.duration):current.lines;
  lastLine=-2;textMode();tick();
+}
+function updateSheet(){
+ if(dialog.open&&dialog.dataset.sheet==='lyrics')lyricSheet();
+}
+async function matchAudio(track,version){
+ if(!track.preview||!caption||caption.offset!=null||listening)return;
+ const target=caption;
+ target.checked=true;
+ const controller=listening=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),60000);
+ textMode();
+ try{
+   const tokens=await recognize(track,controller.signal);
+   if(current===track&&version===playId&&target===caption&&!controller.signal.aborted){
+     alignPreview(track,target,tokens);
+   }
+ }catch{
+   // Unsupported codecs, unavailable speech data and cancellation use the picker.
+ }finally{
+   clearTimeout(timeout);
+   if(listening===controller){
+     stopListening();
+     if(current===track&&version===playId&&target===caption){
+       displayCaption();
+       if(dialog.open&&dialog.dataset.sheet==='lyrics'){
+         if(caption.offset!=null||!caption.lines.length)updateSheet();
+         else $('#syncHint').textContent=syncPrompt();
+       }
+     }
+   }
+ }
 }
 async function loadLyrics(track,version){
  lyricState='finding lyrics…';
@@ -404,12 +442,16 @@ async function loadLyrics(track,version){
   if(current!==track||version!==playId)return;
   caption=result;
   lyricState=caption?'':'lyrics unavailable for this recording.';
-  if(caption)displayCaption();
  }catch{
   if(current!==track||version!==playId)return;
   lyricState='couldn’t load lyrics. try again.';
  }
- if(dialog.open&&dialog.dataset.sheet==='lyrics')lyricSheet();
+ if(track.preview&&!caption)caption=audioCaption();
+ if(caption){
+   displayCaption();
+   if(!audio.paused||hasTranscript(track))matchAudio(track,version);
+ }
+ updateSheet();
 }
 let ownsFullscreen=false;
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)ownsFullscreen=false});
@@ -440,6 +482,13 @@ function textMode(){
  $('#lettering').classList.toggle('clockOnly',!words&&!title);
  $('#dateline').hidden=words;
  player.classList.toggle('artMode',!words);
+ const hint=$('#syncStatus');
+ hint.hidden=!caption||caption.offset!=null&&caption.source!=='audio';
+ hint.textContent=listening?'matching lyrics…':
+   caption?.source==='audio'&&caption.lines.length?'auto-transcribed':
+   caption?.fragments&&caption.offset==null?'partial lyrics':
+   audio.paused&&!audio.currentTime&&!caption?.checked?'play to match lyrics':
+   caption?.source==='audio'?'no clear vocals':'tap to sync lyrics';
  $('#wordsButton').classList.toggle('unsynced',!!caption?.approximate);
  $('#wordsButton').setAttribute('aria-label',caption?.approximate?'match lyrics to this preview':'lyrics and timing');
 }
@@ -455,6 +504,7 @@ function deviceInfo(track){
  }catch{}
 }
 function play(track,autoplay=true){
+ stopListening();
  const entering=player.hidden;
  if(entering){
    returnFocus=document.activeElement;
@@ -488,6 +538,7 @@ function startAudio(){
  audio.play().catch(e=>{if(e.name!=='AbortError')toast('can’t play this audio. try another song.')});
 }
 function closePlayer(){
+ stopListening();
  if(ownsFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
  if(dialog.open&&dialog.dataset.sheet==='lyrics')dialog.close();
  if('mediaSession' in navigator)navigator.mediaSession.metadata=null;
@@ -522,22 +573,37 @@ function syncLyrics(t){
    word.style.setProperty('--lift',Math.sin(f*Math.PI).toFixed(3));
  }
 }
+function syncPrompt(){
+ if(!caption)return lyricState;
+ if(caption.source==='audio'){
+   if(listening)return 'listening for words in this preview…';
+   if(caption.lines.length)return 'transcribed on this device. some words may be missing or incorrect.';
+   return caption.checked?'couldn’t identify the words clearly. try finding lyrics again.':'play to transcribe this preview on your device.';
+ }
+ if(caption.offset==null){
+   const state=listening?'checking this preview… ':audio.paused&&!audio.currentTime&&!caption?.checked?'play to check this preview. ':'no clear match. ';
+   return state+'tap the line you hear.'+(caption.partial?' this song has no timestamps. tap each line as it starts.':'');
+ }
+ if(caption.partial)return 'only matched lines are timed. tap a line as it starts to add or correct it.';
+ if(caption.approximate)return 'approximate timing · tap the line you hear to adjust.';
+ return 'tap the line you hear to match the timing.';
+}
 function lyricSheet(){
  const track=current;
  if(!track)return;
  const rows=caption?.lines||track.lines;
- const prompt=caption?.approximate?'approximate timing · tap the line you hear to adjust.':
-    caption?'tap the line you hear to match the timing.':lyricState;
+ const prompt=syncPrompt();
  dialog.dataset.sheet='lyrics';
  modal('<h2>lyrics</h2><p id="syncHint"></p><div id="lyricActions"></div><div id="lyricRows"></div>');
  $('#syncHint').textContent=prompt;
- if(caption){
+ if(caption?.offset!=null){
    const controls=document.createElement('div');
    controls.className='timing';
    const output=document.createElement('output');
+   const baseline=caption.initial??caption.offset;
    function status(){
-     const delta=Math.round((caption.offset-caption.initial)*100)/100;
-     output.textContent=delta===0?'original':(delta>0?'+':'')+delta.toFixed(2)+'s';
+     const delta=Math.round((caption.offset-baseline)*100)/100;
+     output.textContent=delta===0?(caption.initial==null?'matched':'original'):(delta>0?'+':'')+delta.toFixed(2)+'s';
      output.title='lyrics advance';
    }
    for(const [label,step] of [['earlier',.25],['later',-.25],['reset',null]]){
@@ -545,7 +611,9 @@ function lyricSheet(){
      button.textContent=label;
      button.onclick=()=>{
        if(!adjustTiming(track,caption,step)){toast('choose a line within this clip.');return}
-       showLyrics=true;displayCaption();status();
+       showLyrics=true;displayCaption();
+       if(caption.offset==null){lyricSheet();return}
+       status();
      };
      controls.append(button);
    }
@@ -570,10 +638,14 @@ function lyricSheet(){
   const button=document.createElement('button');button.textContent=label;
   button.onclick=fn;$('#lyricActions').append(button);
  }
+ if(track.preview&&caption){
+   action('replay clip',()=>{audio.currentTime=0;startAudio();dialog.close()});
+   if(caption.offset==null&&!listening)action('match audio',()=>{matchAudio(track,playId);lyricSheet()});
+ }
  if(displayLines.length)action(showLyrics?'hide lyrics':'show lyrics',()=>{
   showLyrics=!showLyrics;textMode();dialog.close();
  });
- if(!rows.length&&lyricState!=='finding lyrics…'){
+ if(!rows.length&&!listening&&lyricState!=='finding lyrics…'){
   if(track.file)$('#syncHint').textContent=lyricState||'search lrclib and genius by artist and title. your file stays here.';
   action('find lyrics',()=>{loadLyrics(track,playId);lyricSheet()});
  }
@@ -583,15 +655,33 @@ function lyricSheet(){
  }
  if(track.preview)link('apple music ↗',track.store);
  if(caption?.url)link(caption.source+' ↗',caption.url);
- if(!rows.length&&lyricState!=='finding lyrics…'){
+ if(!rows.length&&!listening&&lyricState!=='finding lyrics…'){
    const {artist,title}=songInfo(track);
    link('search genius ↗','https://genius.com/search?q='+encodeURIComponent(artist+' '+title));
+ }
+ if(rows.length>8){
+   const search=document.createElement('input');
+   search.type='search';search.placeholder='find words in this song';
+   search.setAttribute('aria-label',search.placeholder);
+   search.oninput=()=>{
+     for(const row of $('#lyricRows').children)row.hidden=!norm(row.textContent).includes(norm(search.value));
+   };
+   $('#lyricRows').before(search);
  }
  for(const [index,line] of rows.entries()){
   const entry=document.createElement('button');
   entry.textContent=line.text;
   entry.onclick=()=>{
-    if(caption){lineAt(track,caption,index,audio.currentTime);showLyrics=true;displayCaption()}
+    if(caption){
+      stopListening();
+      lineAt(track,caption,index,audio.ended?0:audio.currentTime);
+      showLyrics=true;displayCaption();
+      if(caption.partial&&!audio.paused){
+        entry.classList.add('matched');
+        $('#syncHint').textContent=syncPrompt();
+        return;
+      }
+    }
     else if(!track.preview){audio.currentTime=line.time??line.fraction*track.duration;showLyrics=true;textMode()}
     dialog.close();
   };
@@ -599,7 +689,7 @@ function lyricSheet(){
   $('#lyricRows').append(entry);
  }
 }
-$('#wordsButton').onclick=lyricSheet;
+$('#syncStatus').onclick=$('#wordsButton').onclick=lyricSheet;
 dialog.addEventListener('close',()=>delete dialog.dataset.sheet);
 function tick(){
  cancelAnimationFrame(animFrame);
@@ -608,6 +698,7 @@ function tick(){
  const lines=displayLines;
  let n=-1;
  for(const line of lines){if((line.time??line.fraction*len)>t)break;n++}
+ if(lines[n]?.end<=t)n=-1;
  if(lastLine!==n){
    $("#lyrics").scrollTop=0;
    lastLine=n;
@@ -633,7 +724,7 @@ function tick(){
      start=end;box.append(word,' ');
    });
    const follow=$('#lyrics p');
-   const next=lines[n+1]?.text;
+   const next=n>=0&&(!lines[n].end||lines[n+1]?.time-lines[n].end<1)?lines[n+1]?.text:null;
    follow.textContent=next&&next!==phrase?next:'';
    if(!reduced.matches && follow.textContent)follow.animate([{opacity:0,transform:'translateY(12px)'},{opacity:.66,transform:'none'}],{duration:600});
  }
@@ -645,7 +736,11 @@ function playback(){
  $('#toggle span').textContent=audio.ended?'tap to replay':audio.currentTime>0?'tap to resume':'tap to play';
  $('#toggle').setAttribute('aria-label',audio.paused?'play':'pause');tick();
 }
-audio.onpause=audio.onplay=playback;audio.onloadedmetadata=tick;
+audio.onpause=playback;
+audio.onplay=()=>{
+ playback();
+ if(current&&caption?.offset===null&&!caption.checked){matchAudio(current,playId);updateSheet()}
+};audio.onloadedmetadata=tick;
 audio.onseeking=audio.onseeked=audio.onratechange=audio.ontimeupdate=tick;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current)tick()});
 function skip(n){

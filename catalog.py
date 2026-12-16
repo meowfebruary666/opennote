@@ -254,7 +254,11 @@ def lyric_lookup(recording, artist, title, album, duration, hour):
                                              abs(x['duration']-duration)))
         text = row.get('syncedLyrics') or row.get('plainLyrics')
         if text and len(text)<=64000:
-            return dict(text=text, timed=bool(row.get('syncedLyrics')), id=row['id'])
+            result = dict(text=text, timed=bool(row.get('syncedLyrics')), id=row['id'])
+            words = row.get('lyricsfile')
+            if row.get('hasWordSync') and isinstance(words, str) and len(words)<=250000:
+                result['words'] = words
+            return result
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
 
