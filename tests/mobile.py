@@ -1,0 +1,92 @@
+"""Run after building both archives. Requires Playwright WebKit and Chromium."""
+from pathlib import Path
+import shutil
+import tempfile
+import zipfile
+
+from playwright.sync_api import sync_playwright, expect
+
+
+def account(page, signup, password):
+    page.click('#session .pill' if signup else '#session .text')
+    page.fill('#content [name=name]', 'listener')
+    page.fill('#content [name=password]', password)
+    if signup:
+        page.check('#content [name=terms]')
+    page.click('#content .pill')
+
+
+def check(page, url):
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.goto(url + '#currents')
+    cover = page.locator('#world')
+    expect(page.locator('#sleeve')).to_have_css('opacity', '1')
+    expect(cover).to_be_visible()
+    assert cover.evaluate('el => el.naturalWidth') > 0
+    assert cover.get_attribute('src').endswith('covers/currents.jpg')
+    page.click('#close')
+    # A missing CORS header must not make an otherwise valid sleeve invisible.
+    page.route('https://*.mzstatic.com/**', lambda r: r.fulfill(
+        path=Path('public/covers/in-rainbows.jpg'), content_type='image/jpeg'))
+    page.evaluate("location.hash='good-morning'")
+    expect(page.locator('#sleeve')).to_have_css('opacity', '1')
+    expect(cover).to_be_visible()
+    assert cover.get_attribute('src').startswith('https://')
+    page.click('#close')
+    page.evaluate("location.hash=''")
+    password = 'test-password-123'
+    account(page, True, password)
+    expect(page.locator('#who')).to_have_text('listener')
+    page.click('#homeText')
+    page.fill('#noteText', 'afternoon playlist')
+    page.click('#content .pill')
+    expect(page.locator('.noteLine')).to_have_text('afternoon playlist')
+    page.click('#addNote')
+    page.locator('.row', has_text='new person').locator('.use').click()
+    expect(page.locator('#featured .title')).to_contain_text('new person')
+    page.reload()
+    expect(page.locator('#who')).to_have_text('listener')
+    page.click('[data-page=profile]')
+    page.fill('#display', 'summer')
+    page.click('#settings .actions .pill')
+    expect(page.locator('#notice')).to_have_text('changes saved')
+    page.click('#logout')
+    expect(page.locator('#session .pill')).to_be_visible()
+    expect(page.locator('.noteLine')).to_have_count(0)
+    stored = page.evaluate('JSON.stringify(localStorage)')
+    assert password not in stored and 'afternoon playlist' not in stored
+    account(page, False, 'incorrect-password')
+    expect(page.locator('#content .error')).to_contain_text('check your username')
+    page.fill('#content [name=password]', password)
+    page.click('#content .pill')
+    expect(page.locator('#who')).to_have_text('summer')
+    expect(page.locator('.noteLine')).to_have_text('afternoon playlist')
+    expect(page.locator('#featured .title')).to_contain_text('new person')
+    page.click('[data-page=profile]')
+    page.click('#delete')
+    page.click('#content .danger')
+    expect(page.locator('#session .pill')).to_be_visible()
+    assert not page.evaluate("localStorage.getItem('opennote-profile:listener')")
+    assert not errors, errors
+
+
+with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
+    for platform in ('ipa', 'apk'):
+        with zipfile.ZipFile('dist/opennote.' + platform) as archive:
+            assert archive.testzip() is None
+            archive.extractall(temp)
+        ios = platform == 'ipa'
+        browser = pw.webkit.launch() if ios else pw.chromium.launch(executable_path=shutil.which('chromium'))
+        page = browser.new_page(viewport=dict(width=390, height=844), is_mobile=True, reduced_motion='reduce')
+        page.set_default_timeout(6000)
+        page.route('https://**', lambda route: route.abort())
+        if ios:
+            url = (Path(temp) / 'Payload/Opennote.app/index.html').as_uri()
+        else:
+            origin = 'https://appassets.androidplatform.net/'
+            page.route(origin + '**', lambda r: r.fulfill(path=Path(temp) / 'assets' / r.request.url[len(origin):]))
+            url = origin + 'index.html'
+        check(page, url)
+        print(platform, 'cover and account tests passed')
+        browser.close()

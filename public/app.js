@@ -69,7 +69,6 @@ function showPage(page){
 }
 all('[data-page]').forEach(el=>el.onclick=()=>showPage(el.dataset.page));
 function renderSession(){
- if(standalone)return;
  $('#session').innerHTML=signed?'':'<button class="text">log in</button><button class="pill">sign up</button>';
  if(!signed){
    $('#session button').onclick=()=>auth(false);
@@ -78,7 +77,7 @@ function renderSession(){
  $('#badge').hidden=!signed||!others.some(u=>u.status==='received');
 }
 async function refreshNotes(){
- if(!signed)return;
+ if(!signed||standalone)return;
  const key=localKey();
  const list=await request('notes').catch(()=>null);
  if(!signed||localKey()!==key||!list)return;
@@ -258,7 +257,7 @@ async function restoreGuestNote(){
 async function save(changes){
  const {avatar,song,apple,updates,sharing,email,display}={...me,...changes};
  if(signed){
-   me=await request('settings',{avatar,song,noteText:changes.noteText,appleId:apple?.appleId??null,updates,sharing,email,display});
+   me=await request('settings',{...(standalone?{apple}:{}),avatar,song,noteText:changes.noteText,appleId:apple?.appleId??null,updates,sharing,email,display});
  }else{
    if('noteText' in changes)localStorage.setItem('opennote-guest-text',changes.noteText);
    if('avatar' in changes)localStorage.setItem('opennote-guest-avatar',String(avatar));
@@ -305,7 +304,9 @@ function playerArt(track){
  if(track.customArt)return track;
  const edition=matchingEdition(track)||((!track.file||track.lookupArt||onlineArt())&&editions.get(track));
  if(!edition)return track;
- return {...track,cover:track.cover||edition.cover,portrait:edition.portrait,
+ const bundled=typeof edition.cover==='string'&&edition.cover.startsWith('covers/');
+ const cover=bundled&&!track.file?edition.cover:track.cover||edition.cover;
+ return {...track,cover,backupCover:cover===track.cover?edition.cover:track.cover,portrait:edition.portrait,
    layout:edition.layout,focus:track.manualFocus?track.focus:edition.focus||track.focus};
 }
 async function resolveArt(track){
@@ -610,7 +611,7 @@ const policies={
  privacy:'<h2>privacy policy</h2><p>effective december 14, 2026</p><h3>your account</h3><p>opennote stores your username, optional display name, friend requests, friendships, salted password hash, selected avatar, catalog song, note text and preferences on this server. an essential session cookie expires after seven days. login attempts are counted by username and network address in three-minute windows. old counters are cleared on the next login attempt.</p><h3>email</h3><p>updates are off by default. an email address is stored only if you opt in. turning updates off and saving removes it. this preview has no outgoing mail service.</p><h3>music on your device</h3><p>imported songs, cover images and lyrics stay in this browser’s local storage and are never uploaded by opennote. they may be accessible to others with access to your device. guest imports, note text, avatar and selected guest song id are shared by guests on this browser. signed-in apple music notes store the selected song’s public metadata and preview link with your account. remove them in the note tab or clear site data.</p><h3>visibility and retention</h3><p>account notes are private unless you enable sharing. friend requests share your username, display name and avatar with the other person. sharing your note makes its text and song visible to accepted friends only. removing a friend ends that access. opennote uses no advertising or analytics trackers. album art and previews load from apple, which receives your network address. submitted searches and song or album ids go through opennote to apple. opennote temporarily caches public song information to verify selections. optional portrait lookup for imports sends the artist and album or title. no files are sent. opennote requests lyrics from lrclib for previews using recording ids or song details. for imports, online lyric searches run only when you tap find lyrics. timing adjustments for previews are saved in this browser. hosting infrastructure may process connection data. deleting an account removes its profile and sessions on this server and its imports on this browser. clear site data on any other device separately.</p>'
 };
 if(standalone){
- policies.privacy='<h2>privacy policy</h2><p>notes, avatar, lyric timing and imported files are stored on this device. other people using the same app on this device can see them. remove them in note or clear app data. apple receives your network address, catalog searches, and requests for artwork and previews. lrclib receives your network address and song details for lyrics. optional lookups send song details, never your files or note text. this edition has no accounts, tracking or email.</p>';
+ policies.privacy='<h2>privacy policy</h2><p>notes, avatar, lyric timing and imported files are stored on this device. other people using the same app on this device can see them. remove them in note or clear app data. apple receives your network address, catalog searches, and requests for artwork and previews. lrclib receives your network address and song details for lyrics. optional lookups send song details, never your files or note text. usernames stay on the device. a password protects the profile and note when signed out. imported audio is stored separately without password encryption. there is no cloud backup or password recovery. deleting an account removes its profile and local library. guest data is separate.</p>';
  policies.terms='<h2>terms of service</h2><p>opennote is a personal music player. use files you have permission to use. songs from apple play as short previews. availability can change. keep your own backup of music and notes.</p>';
 }
 const policyLinks='<div class="links"><button data-policy="terms">terms of service</button><button data-policy="privacy">privacy policy</button></div>';
@@ -620,13 +621,19 @@ document.addEventListener('click',e=>{
 });
 function auth(signup){
  const label=signup?'sign up':'log in';
- modal('<h2>'+label+'</h2><form method="post"><label>username<input name="name" autocomplete="username" required autofocus maxlength="20" minlength="3" pattern="[a-zA-Z0-9_]{3,20}" placeholder="your nickname"></label><label>password<input name="password" type="password" required autocomplete="'+(signup?'new':'current')+'-password" minlength="10" maxlength="128" placeholder="at least 10 characters"></label>'+(signup?'<label class="consent"><input type="checkbox" required name="terms"><span>i agree to the <button type="button" data-policy="terms">terms of service</button> and have read the <button type="button" data-policy="privacy">privacy policy</button>.</span></label>':'')+'<p class="error" role="alert"></p><button class="pill">'+label+'</button></form><button class="alt">'+(signup?'already joined? log in':'new here? sign up')+'</button>');
+ modal('<h2>'+label+'</h2><form method="post"><label>username<input name="name" autocapitalize="off" autocorrect="off" autocomplete="username" required autofocus maxlength="20" minlength="3" pattern="[a-zA-Z0-9_]{3,20}" placeholder="your nickname"></label><label>password<input name="password" type="password" required autocomplete="'+(signup?'new':'current')+'-password" minlength="10" maxlength="128" placeholder="at least 10 characters"></label>'+(signup?'<label class="consent"><input type="checkbox" required name="terms"><span>i agree to the <button type="button" data-policy="terms">terms of service</button> and have read the <button type="button" data-policy="privacy">privacy policy</button>.</span></label>':'')+'<p class="error" role="alert"></p><button class="pill">'+label+'</button></form><button class="alt">'+(signup?'already joined? log in':'new here? sign up')+'</button>');
+ if(standalone){
+   const hint=document.createElement('p');
+   hint.className='hint';
+   hint.textContent=signup?'this account stays on this device. use a unique password. there’s no password reset or cloud sync.':'log in to an account created on this device.';
+   $('#content h2').after(hint);
+ }
  $('.alt').onclick=()=>auth(!signup);
  $('#content form').onsubmit=async e=>{
   e.preventDefault();const form=e.currentTarget,fields=new FormData(form);const submit=form.querySelector('.pill');
   submit.disabled=true;
   try{
-   me=await request('auth',{name:fields.get('name'),password:fields.get('password'),accepted:fields.has('terms'),signup,song:me.song,noteText:signup?me.noteText:'',appleId:signup?me.apple?.appleId??null:null,avatar:me.avatar});
+   me=await request('auth',{...(standalone?{apple:signup?me.apple:null}:{}),name:fields.get('name'),password:fields.get('password'),accepted:fields.has('terms'),signup,song:me.song,noteText:signup?me.noteText:'',appleId:signup?me.apple?.appleId??null:null,avatar:me.avatar});
    signed=true;await loadLibrary();renderSession();dialog.close();showPage('home');toast('hello '+me.name);
   }catch(error){form.querySelector('.error').textContent=error.message}
   finally{submit.disabled=false}
@@ -683,16 +690,23 @@ function profile(){
  };
  const form=document.createElement('form');
  section.append(form);
- if(standalone){
-   form.innerHTML='<p class="hint">notes and imports stay on this device. apple music previews and lyric searches need internet access.</p>'+policyLinks;
-   return;
- }
  if(!signed){
    form.innerHTML='<div class="option"><span>save your profile<small>sign up to keep your note across devices.</small></span><button type="button" class="pill">sign up</button></div>'+policyLinks;
+   if(standalone)form.querySelector('small').textContent='create an account on this device.';
    form.querySelector('.pill').onclick=()=>auth(true);return;
  }
- form.innerHTML='<label class="display">display name<input id="display" type="text" maxlength="24" placeholder="'+escapeHtml(me.name)+'"><small>leave blank to show your username instead.</small></label><label class="option"><span>share my note<small>'+(localNote?'choose a catalog song to share a note.':'show my song and text to accepted friends.')+'</small></span><input class="switch" type="checkbox" id="sharing"></label><label class="option"><span>email updates<small>optional news about new music. no emails are sent in this preview.</small></span><input type="checkbox" class="switch" id="updates"></label><input id="email" placeholder="email address" aria-label="email address" type="email" maxlength="254"><p class="error" role="alert"></p><div class="actions"><button class="pill">save changes</button><button type="button" id="logout">log out</button><button class="danger" type="button" id="delete">delete account</button></div>'+policyLinks;
+ form.innerHTML='<label class="display">display name<input id="display" autocapitalize="off" type="text" maxlength="24" placeholder="'+escapeHtml(me.name)+'"><small>leave blank to show your username instead.</small></label><label class="option"><span>share my note<small>'+(localNote?'choose a catalog song to share a note.':'show my song and text to accepted friends.')+'</small></span><input class="switch" type="checkbox" id="sharing"></label><label class="option"><span>email updates<small>optional news about new music. no emails are sent in this preview.</small></span><input type="checkbox" class="switch" id="updates"></label><input id="email" placeholder="email address" aria-label="email address" type="email" maxlength="254"><p class="error" role="alert"></p><div class="actions"><button class="pill">save changes</button><button type="button" id="logout">log out</button><button class="danger" type="button" id="delete">delete account</button></div>'+policyLinks;
  $('#display').value=me.display;
+ if(standalone){
+   form.querySelectorAll('.option,#email').forEach(el=>el.remove());
+   form.onsubmit=async e=>{
+     e.preventDefault();
+     try{await save({display:$('#display').value.trim().toLowerCase()});profile();toast('changes saved')}
+     catch(error){form.querySelector('.error').textContent=error.message}
+   };
+   accountActions();
+   return;
+ }
  const friends=document.createElement('section');
  friends.id='friends';
  friends.innerHTML='<h2>friends</h2><form class="invite"><input id="friend" placeholder="friend’s username" aria-label="friend’s username" autocapitalize="off" autocomplete="off" required maxlength="21"><button class="pill">add friend</button></form><div id="connections"></div>';
@@ -717,9 +731,12 @@ function profile(){
   try{await save({display:$('#display').value.trim().toLowerCase(),email:$('#email').value,sharing:$('#sharing').checked,updates:$('#updates').checked});profile();toast('changes saved')}
   catch(error){form.querySelector('.error').textContent=error.message}
  };
+ accountActions();
+}
+function accountActions(){
  $('#logout').onclick=()=>leave('logout');
  $('#delete').onclick=()=>{
-  modal('<h2>delete account?</h2><p>this permanently removes your account, note and local music on this browser.</p><div class="actions"><button class="pill">cancel</button><button class="danger">delete account</button></div>');
+  modal('<h2>delete account?</h2><p>this permanently removes your account, note and local music on this device.</p><div class="actions"><button class="pill">cancel</button><button class="danger">delete account</button></div>');
   $('#content .pill').onclick=()=>dialog.close();$('#content .danger').onclick=()=>leave('delete');
  };
 }

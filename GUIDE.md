@@ -2,7 +2,7 @@
 
 ## mobile builds
 
-the [release](https://github.com/meowfebruary666/opennote/releases/latest) includes a signed android apk and an unsigned iphone ipa. notes, imports and settings stay on the device. web accounts and friend lists are separate.
+the [release](https://github.com/meowfebruary666/opennote/releases/latest) includes a signed android apk and an unsigned iphone ipa. use sign up on home or profile to create a device account. the password protects your profile and note when signed out. imported music stays in local storage without password encryption. there is no password recovery or cloud backup. web accounts and friend lists are separate.
 
 build from the repository root with python 3, imagemagick and esbuild 0.28.2 on your path.
 
@@ -72,6 +72,8 @@ local audio files can be up to 40 mb. embedded artwork, tempo and track tags are
 python -m unittest discover -s tests
 node tests/display.mjs
 python tests/browser.py
+# after both mobile builds, with playwright chromium and webkit installed
+python tests/mobile.py
 ```
 
 server tests use httpx. browser tests use playwright, chromium and a temporary database. run `sh tooling/build.sh` to rebuild the bundled metadata and crop libraries. licenses are in `public/vendor/licenses.txt` and `public/fonts/`. artwork credits are in `public/covers/credits.txt`.

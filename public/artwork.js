@@ -326,7 +326,8 @@ function backdrop(canvas,img,w,h,rect,onPalette){
 export function showArt(img,track,audio,reduce,onPalette){
  const sleeve=img.parentElement, panel=sleeve.parentElement;
  const variant=track.portrait&&panel.clientHeight>panel.clientWidth;
- const art=variant?track.portrait:track.cover;
+ const sources=[...new Set([variant&&track.portrait,track.cover,track.backupCover,track.thumb].filter(Boolean))];
+ const art=sources[0];
  panel.classList.toggle('noArtwork',!art);
  panel.classList.remove('lightCover');
  sleeve.style.opacity='0';
@@ -347,14 +348,22 @@ export function showArt(img,track,audio,reduce,onPalette){
    stage.hidden=true;
    const {left,top,width,height}=rect;
    Object.assign(img.style,{left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
-   if(rect.centered){
-     const light=backdrop(stage,img,w,h,rect,onPalette);
-     panel.classList.toggle('lightCover',light);
-     stage.hidden=false;
-   }else{
-     const light=contrast(img,rect,w,h,onPalette);
-     panel.classList.toggle('lightCover',light&&mode!=='currents'&&mode!=='sky');
-     if(mode==='sky'&&w<h)portraitScene(stage,img,w,h);
+   // WebKit can display an image even when it disallows pixel reads.
+   // Keep the original visible if a canvas or palette operation fails.
+   try{
+     if(rect.centered){
+       const light=backdrop(stage,img,w,h,rect,onPalette);
+       panel.classList.toggle('lightCover',light);
+       stage.hidden=false;
+     }else{
+       const light=contrast(img,rect,w,h,onPalette);
+       panel.classList.toggle('lightCover',light&&mode!=='currents'&&mode!=='sky');
+       if(mode==='sky'&&w<h)portraitScene(stage,img,w,h);
+     }
+   }catch{
+     stage.hidden=true;
+     img.style.visibility='visible';
+     img.style.maskImage=img.style.webkitMaskImage='none';
    }
    sleeve.style.transformOrigin=(left+focus[0]*width)+'px '+(top+focus[1]*height)+'px';
    sleeve.style.transform='none';
@@ -374,13 +383,19 @@ export function showArt(img,track,audio,reduce,onPalette){
    frame=requestAnimationFrame(move);
  }
  img.onload=layout;
- const sources=[...new Set([art,track.cover,track.thumb].filter(Boolean))];
+ let retry;
  function load(){
    if(!alive)return;
-   if(!sources.length){panel.classList.add('noArtwork');return}
-   const next=sources.shift();
-   if(typeof next==='string'&&next.startsWith('https://'))img.crossOrigin='anonymous';
-   else img.removeAttribute('crossorigin');
+   if(!retry&&!sources.length){panel.classList.add('noArtwork');return}
+   const next=retry||sources.shift();
+   if(!retry&&typeof next==='string'&&next.startsWith('https://')){
+     img.crossOrigin='anonymous';
+     retry=next;
+   }else{
+     // Retry a CDN image without CORS. This still permits normal display.
+     img.removeAttribute('crossorigin');
+     retry=null;
+   }
    assignImage(img,next);
  }
  img.onerror=load;

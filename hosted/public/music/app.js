@@ -331,7 +331,9 @@ function playerArt(track){
  if(track.customArt)return track;
  const edition=matchingEdition(track)||((!track.file||track.lookupArt||onlineArt())&&editions.get(track));
  if(!edition)return track;
- return {...track,cover:track.cover||edition.cover,portrait:edition.portrait,
+ const bundled=typeof edition.cover==='string'&&edition.cover.startsWith('covers/');
+ const cover=bundled&&!track.file?edition.cover:track.cover||edition.cover;
+ return {...track,cover,backupCover:cover===track.cover?edition.cover:track.cover,portrait:edition.portrait,
    layout:edition.layout,focus:track.manualFocus?track.focus:edition.focus||track.focus};
 }
 async function resolveArt(track){
