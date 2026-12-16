@@ -1,5 +1,6 @@
 """Run after building both archives. Requires Playwright WebKit and Chromium."""
 from pathlib import Path
+import json
 import shutil
 import tempfile
 import zipfile
@@ -19,12 +20,22 @@ def account(page, signup, password):
 def check(page, url):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
+    page.route('https://lrclib.net/**',lambda r:r.fulfill(json=[],headers={'Access-Control-Allow-Origin':'*'}))
     page.goto(url + '#currents')
     cover = page.locator('#world')
     expect(page.locator('#sleeve')).to_have_css('opacity', '1')
     expect(cover).to_be_visible()
     assert cover.evaluate('el => el.naturalWidth') > 0
     assert cover.get_attribute('src').endswith('covers/currents.jpg')
+    expect(page.locator('#lyrics h2')).to_have_text('first test cue')
+    page.click('#wordsButton')
+    expect(page.locator('#syncHint')).to_contain_text('approximate')
+    expect(page.locator('#lyricActions a[href^="https://genius.com"]')).to_have_count(1)
+    page.select_option('#songFont','12')
+    expect(page.locator('#lyrics')).to_have_attribute('data-font','12')
+    page.click('#dismiss')
+    page.reload()
+    expect(page.locator('#lyrics')).to_have_attribute('data-font','12')
     page.click('#close')
     # A missing CORS header must not make an otherwise valid sleeve invisible.
     page.route('https://*.mzstatic.com/**', lambda r: r.fulfill(
@@ -45,13 +56,21 @@ def check(page, url):
     page.click('#addNote')
     page.locator('.row', has_text='new person').locator('.use').click()
     expect(page.locator('#featured .title')).to_contain_text('new person')
+    page.click('[data-page=profile]')
+    page.set_input_files('#photoFile','public/covers/currents.jpg')
+    page.click('#savePhoto')
+    expect(page.locator('#photoButton img')).to_be_visible()
+    page.evaluate('sessionStorage.clear()')
     page.reload()
     expect(page.locator('#who')).to_have_text('listener')
+    expect(page.locator('#featured .face img')).to_be_visible()
     page.click('[data-page=profile]')
     page.fill('#display', 'summer')
     page.click('#settings .actions .pill')
     expect(page.locator('#notice')).to_have_text('changes saved')
     page.click('#logout')
+    expect(page.locator('#session .pill')).to_be_visible()
+    page.reload()
     expect(page.locator('#session .pill')).to_be_visible()
     expect(page.locator('.noteLine')).to_have_count(0)
     stored = page.evaluate('JSON.stringify(localStorage)')
@@ -61,6 +80,7 @@ def check(page, url):
     page.fill('#content [name=password]', password)
     page.click('#content .pill')
     expect(page.locator('#who')).to_have_text('summer')
+    expect(page.locator('#featured .face img')).to_be_visible()
     expect(page.locator('.noteLine')).to_have_text('afternoon playlist')
     expect(page.locator('#featured .title')).to_contain_text('new person')
     page.click('[data-page=profile]')
@@ -81,11 +101,21 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
         page = browser.new_page(viewport=dict(width=390, height=844), is_mobile=True, reduced_motion='reduce')
         page.set_default_timeout(6000)
         page.route('https://**', lambda route: route.abort())
+        slug='Tame-impala-new-person-same-old-mistakes-lyrics'
+        fixture=(f'<link rel="canonical" href="https://genius.com/{slug}">'
+                 '<div data-lyrics-container="true">[verse]<br>first <a>test</a> cue<br>'
+                 'second cue<script>throw Error("unexpected script")</script></div>')
         if ios:
+            page.add_init_script('''window.webkit={messageHandlers:{apple:{postMessage:async path=>{
+                if(path!=="genius/"+'''+json.dumps(slug)+''')throw Error('wrong song');
+                return '''+json.dumps(fixture)+''';
+            }}}}''')
             url = (Path(temp) / 'Payload/Opennote.app/index.html').as_uri()
         else:
             origin = 'https://appassets.androidplatform.net/'
             page.route(origin + '**', lambda r: r.fulfill(path=Path(temp) / 'assets' / r.request.url[len(origin):]))
+            page.route(origin+'genius/**',lambda r:r.fulfill(status=404,body=''))
+            page.route(origin+'genius/'+slug,lambda r:r.fulfill(body=fixture,content_type='text/plain'))
             url = origin + 'index.html'
         check(page, url)
         print(platform, 'cover and account tests passed')

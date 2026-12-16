@@ -12,7 +12,7 @@ button:disabled{opacity:.6;cursor:default}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--peach);outline-offset:3px}
 svg{width:24px;height:24px;display:block;flex:none}
 header,main{width:min(calc(100% - var(--gutter)*2),1060px);margin-inline:auto}
-header,#session,.pill,.greeting,nav,footer,nav button,.row,.tools,.search,.option,.account,.actions,.avatars,.songInfo,.links,.actions label{display:flex;align-items:center}
+header,#session,.pill,.greeting,nav,footer,nav button,.row,.tools,.search,.option,.account,.actions,.photoTools,.songInfo,.links,.actions label{display:flex;align-items:center}
 header,.option,.account{justify-content:space-between}
 header{padding-top:calc(clamp(24px,4.7vh,54px) + env(safe-area-inset-top))}
 #session{gap:24px;font-size:15px}
@@ -43,12 +43,14 @@ input:not([type=checkbox],[type=range]),select,textarea{border-radius:14px;borde
 .hint{margin:18px 0}
 #profile{max-width:600px}
 .account{margin-top:32px;gap:16px}
-.account img{width:70px;border-radius:50%}
 .account div{flex:1;min-width:0;overflow-wrap:anywhere}
-.avatars{gap:16px;margin:25px 0 30px}
-.avatars img{display:block;width:100%;border-radius:50%}
-.avatars button{width:52px;border-radius:50%}
-.avatars button[aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--peach)}
+.face{display:inline-grid;place-items:center;aspect-ratio:1;flex:none;border-radius:50%;overflow:hidden;background:#323236;color:#e3e1e4;font-weight:650}
+.face img{display:block;width:100%;height:100%;object-fit:cover}
+.account .face{width:72px;font-size:28px}
+.photoTools{gap:18px;margin:16px 0}
+#photoStatus:not(:empty){display:block;margin-bottom:16px}
+#cropPhoto{display:block;border-radius:50%;width:min(100%,256px);margin:18px auto;touch-action:none;cursor:grab}
+#photoZoom{width:100%;accent-color:white}
 .option{padding:20px 0;border-top:1px solid var(--line);gap:20px}
 .option small{margin-top:5px}
 .switch{appearance:none;flex:none;width:46px;height:26px;background:#535356;border-radius:16px;position:relative;cursor:pointer;transition:background .23s;margin:0}
@@ -100,7 +102,7 @@ body:has(#player:not([hidden])),body:has(dialog[open]){overflow:hidden}
 #session{gap:17px;font-size:14px}.pill{padding:11px 18px;font-size:16px}
 .tools{gap:9px}.tools .pill{padding:13px;font-size:15px}.search{padding:0 12px}.search svg{width:18px}
 .songInfo{gap:11px}.songInfo strong{font-size:18px}.row{padding-inline:0;gap:3px}.art{width:57px;height:57px}
-.avatars{gap:12px}.actions{gap:12px}.account{gap:12px}
+.actions{gap:12px}.account{gap:12px}
 #lyrics{top:calc(11svh + env(safe-area-inset-top));right:var(--gutter)}
 #close{top:calc(20px + env(safe-area-inset-top));width:42px;height:42px}
 #lyrics h2{font-size:clamp(34px,9vw,54px)}
@@ -144,7 +146,7 @@ body{overflow-x:clip}
 #lyrics[data-font="3"]{--type:barlowcondensed;--height:1.02;--slide:.05em;--size:1.12}
 #lyrics[data-font="4"]{--type:manrope;--size:.81;--weight:700;--spacing:-.05em;--height:1.19}
 #lyrics[data-font="5"]{--type:caveat;--size:1.14;--weight:700;--spacing:0em;--turn:2deg}
-#lyrics h2{font-family:var(--type),var(--round);font-size:calc(var(--size)*clamp(40px,5.3vw,92px));font-weight:calc(var(--weight) + var(--weightShift,0));line-height:var(--height);letter-spacing:calc(var(--spacing) + var(--trackingShift,0em));text-wrap:balance;padding:.09em 0;max-width:100%}
+#lyrics h2{font-family:var(--type),var(--round);font-size:calc(var(--size)*clamp(40px,5.3vw,92px));font-weight:calc(var(--weight) + var(--weightShift,0));line-height:calc(var(--height) + var(--leadingShift,0));word-spacing:var(--wordShift,0em);letter-spacing:calc(var(--spacing) + var(--trackingShift,0em));text-wrap:balance;padding:.09em 0;max-width:100%}
 #lyrics h2 span{padding:.12em .13em;margin:-.12em -.13em;vertical-align:baseline;--lit:0%;--lift:0;translate:calc(var(--lift)*var(--slide)) calc(var(--lift)*var(--up));rotate:calc(var(--lift)*var(--turn));background-image:linear-gradient(90deg,white calc(var(--lit) - 5%),#ffffff8c calc(var(--lit) + 6%));background-clip:text;-webkit-background-clip:text;color:transparent}
 #lyrics h2.still span{background:none;color:white}
 #lyrics p{font-size:clamp(17px,1.8vw,27px);opacity:.66;margin-top:12px;line-height:1.24;letter-spacing:-.03em;max-width:22em;text-wrap:pretty;overflow-wrap:anywhere}
@@ -179,7 +181,7 @@ h1.greeting{display:block;font:700 clamp(28px,4.1vw,43px)/1.16 dm,sans-serif;let
 .notes{display:flex;flex-direction:column;margin-top:clamp(18px,3.8svh,38px);gap:clamp(12px,2.4svh,26px)}
 .note{display:flex;align-items:center;text-align:left;gap:12px;width:100%;font-size:clamp(17px,2.4vw,22px);line-height:1.4;color:#efeff1;animation:enter .48s backwards;animation-delay:calc(var(--i)*55ms)}
 .note .dash{font-size:.92em;color:#e3e1e4}
-.note img{width:clamp(35px,4.4vw,43px);height:auto;flex:none;border-radius:50%;transition:transform .28s}
+.note .face{width:clamp(35px,4.4vw,43px);height:auto;flex:none;border-radius:50%;transition:transform .28s}
 .note .copy{min-width:0;overflow-wrap:anywhere}
 .note strong{font-weight:700;letter-spacing:-.025em}
 .note .artist{color:#aaa9af}
@@ -201,7 +203,7 @@ nav button[aria-current]:after{content:'';position:absolute;bottom:4px;left:calc
 #friends h2{margin-bottom:18px}
 .invite,.connection{display:flex;gap:14px;align-items:center;margin-bottom:14px}
 .invite .pill{margin:0;width:auto}
-.connection img{width:38px;border-radius:50%}
+.connection .face{width:38px;border-radius:50%}
 .connection span{flex:1;overflow-wrap:anywhere;min-width:0}
 .connection button{font-size:14px}
 .connection button:last-child{color:#b4b1b8}
@@ -210,11 +212,11 @@ nav button[aria-current]:after{content:'';position:absolute;bottom:4px;left:calc
  main{padding-top:clamp(27px,6svh,70px)}
  .notes{gap:17px;margin-top:21px}
  .note{gap:8px;font-size:clamp(15px,4.3vw,19px);min-height:40px}
- .note img{width:32px}
+ .note .face{width:32px}
  .note .dash{margin-right:-3px}
  footer{padding-bottom:calc(19px + env(safe-area-inset-bottom))}
 }
-@media(max-width:360px){:root{--gutter:17px}.note{gap:6px}.note img{width:28px}}
+@media(max-width:360px){:root{--gutter:17px}.note{gap:6px}.note .face{width:28px}}
 .veil{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .songInfo span{min-width:0;display:block}
 small,.songInfo strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -390,3 +392,5 @@ small,.hint,.links{color:var(--dim);font-size:14px;line-height:1.45}
 #noteText{text-transform:lowercase;min-height:116px;line-height:1.45}
 .textMeta{margin-top:8px}
 #count{flex:none;font-variant-numeric:tabular-nums}
+
+#songFont{margin:7px 0 16px;font-size:16px}

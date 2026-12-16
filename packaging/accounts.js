@@ -1,10 +1,16 @@
-// Device accounts use a separate encrypted profile for each username. A session
-// survives page reloads, but signing out or closing the app discards its key.
+import {library} from '../public/tracks.js';
+
+// Keep a non-exportable session key in the app's IndexedDB until logout.
 const encoder=new TextEncoder();
 const session='opennote-session';
 const profileKey=name=>'opennote-profile:'+name;
 const random=n=>crypto.getRandomValues(new Uint8Array(n));
-const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes)));
+function encode(bytes){
+ const data=new Uint8Array(bytes);
+ let text='';
+ for(let i=0;i<data.length;i+=8192)text+=String.fromCharCode(...data.subarray(i,i+8192));
+ return btoa(text);
+}
 const decode=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
 let active=null;
 
@@ -33,7 +39,7 @@ function signedIn(){
  if(!active)throw Error('log in again to continue.');
  return active;
 }
-async function authenticate({name,password,signup,accepted,avatar,noteText,apple}){
+async function authenticate({name,password,signup,accepted,avatar,noteText,apple,photo}){
  name=name.trim().toLowerCase();
  if(!/^[a-z0-9_]{3,20}$/.test(name))throw Error('use 3–20 letters, numbers or underscores.');
  if(password.length<10||password.length>128)throw Error('use 10–128 characters for your password.');
@@ -46,7 +52,7 @@ async function authenticate({name,password,signup,accepted,avatar,noteText,apple
  const key=await cipher(secret);
  const account={name,key,salt};
  if(signup){
-   account.profile={name,avatar,noteText,apple,display:'',library:encode(random(18)),sharing:false,updates:false,email:'',song:0};
+   account.profile={name,avatar,noteText,apple,photo,display:'',library:encode(random(18)),sharing:false,updates:false,email:'',song:0};
    const saved=await seal(account,account.profile);
    if(read(name))throw Error('that username is already on this device.');
    localStorage.setItem(profileKey(name),saved);
@@ -54,33 +60,40 @@ async function authenticate({name,password,signup,accepted,avatar,noteText,apple
    try{account.profile=await open(name,key,record)}
    catch{throw Error('check your username and password on this device.')}
  }
- sessionStorage.setItem(session,JSON.stringify({name,secret:encode(secret)}));
+ try{
+   await library('save',session,{name,key});
+ }catch{
+   // Keep the current login usable if the device has run out of storage.
+   account.temporary=true;
+ }
+ sessionStorage.removeItem(session);
  active=account;
- return account.profile;
+ return account.temporary?{...account.profile,temporary:true}:account.profile;
 }
 export async function accountRequest(path,data){
  if(path==='me'){
-   const saved=sessionStorage.getItem(session);
-   if(!saved)return {me:null};
+   const saved=await library('get',session).catch(()=>null);
+   if(!saved?.key)return {me:null};
    try{
-     const {name,secret}=JSON.parse(saved);
-     const record=read(name),key=await cipher(decode(secret));
+     const {name,key}=saved;
+     const record=read(name);
      const profile=await open(name,key,record);
      active={name,key,salt:decode(record.salt),profile};
      return {me:profile};
-   }catch{sessionStorage.removeItem(session);return {me:null}}
+   }catch{await library('delete',session);return {me:null}}
  }
  if(path==='auth')return authenticate(data);
  const account=signedIn();
  if(path==='logout'||path==='delete'){
+   await library('delete',session);
    if(path==='delete')localStorage.removeItem(profileKey(account.name));
    sessionStorage.removeItem(session);
    active=null;
    return {};
  }
  if(path==='settings'){
-   const {avatar,display,noteText,apple}=data;
-   const profile={...account.profile,avatar,display,apple,noteText:noteText??account.profile.noteText};
+   const {avatar,display,noteText,apple,photo}=data;
+   const profile={...account.profile,avatar,display,apple,photo,noteText:noteText??account.profile.noteText};
    const saved=await seal(account,profile);
    if(active!==account)throw Error('log in again to continue.');
    localStorage.setItem(profileKey(account.name),saved);

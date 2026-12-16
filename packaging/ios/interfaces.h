@@ -42,6 +42,9 @@ extern int UIApplicationMain(int, char **, NSString *, NSString *);
 @class NSData, NSURLResponse, NSError, NSURLSessionDataTask, WKScriptMessage, WKContentWorld;
 @interface NSString : NSObject
 @property(readonly) unsigned long length;
+- (BOOL)hasSuffix:(NSString *)value;
+- (NSString *)substringFromIndex:(unsigned long)index;
+- (unsigned short)characterAtIndex:(unsigned long)index;
 - (BOOL)hasPrefix:(NSString *)value;
 - (NSString *)stringByAppendingString:(NSString *)value;
 - (instancetype)initWithData:(NSData *)data encoding:(unsigned long)encoding;
@@ -85,6 +88,9 @@ extern int UIApplicationMain(int, char **, NSString *, NSString *);
 #define NSUTF8StringEncoding 4
 typedef long WKNavigationActionPolicy;
 enum { WKNavigationActionPolicyCancel=0, WKNavigationActionPolicyAllow=1 };
+@interface NSURLResponse : NSObject
+@property(readonly) NSURL *URL;
+@end
 @interface NSURLRequest : NSObject
 @property(readonly) NSURL *URL;
 @end

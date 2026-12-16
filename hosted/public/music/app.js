@@ -1,6 +1,8 @@
+import {face,savedPhoto,photoPicker} from './photo.js';
 import {catalog,resolveNote} from './catalog.js?v=2';
+import {songInfo} from './lookup.js';
 import {fetchCaption,timedLines,lineAt} from './captions.js';
-import {readTags,inspectCover,assignImage,thumbnail,showArt,matchFont,songFont,lettering,fontScenes,variation} from './artwork.js';
+import {loadLettering,preferredFont,setFont,readTags,inspectCover,assignImage,thumbnail,showArt,matchFont,songFont,lettering,fontScenes,variation} from './artwork.js';
 import {lyrics,library,radiohead,albums} from './tracks.js';
 import {icon} from './icons.js';
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)];
@@ -41,12 +43,18 @@ async function request(path,data){
 async function loadLibrary(){
  const key=localKey();
  const saved=await library('get',key).catch(()=>[]);
+ const photo=await savedPhoto(key);
+ if(key!==localKey())return;
+ if(photo&&!me.photo)me.photo=photo;
+ loadLettering(key);
  // Migrate earlier imports locally. Original audio never leaves the browser.
  let changed=false;
  for(const t of saved){
-   if(!t.artVersion){
+   if(!t.artVersion||(!t.lyricVersion&&!t.lines.length)){
      const tags=await readTags(t.file);
-     if(tags.cover)Object.assign(t,await inspectCover(tags.cover).catch(()=>({})));
+     if(tags.words&&!t.lines.length)t.lines=lyrics(tags.words,true);
+     t.lyricVersion=1;
+     if(!t.artVersion&&tags.cover)Object.assign(t,await inspectCover(tags.cover).catch(()=>({})));
      t.genre=tags.genre||'';t.artVersion=1;changed=true;
    }
    const font=matchFont(t,true);
@@ -141,7 +149,8 @@ function renderNotes(){
   const card=document.createElement(track?'button':'div');
   card.className='note';card.style.setProperty('--i',Math.min(i,6));
   const song=track?'<span class="title">'+escapeHtml(track.title)+'</span> <span class="artist">– '+escapeHtml(track.artist)+'</span>':noteText?'':'<span class="artist">no note</span>';
-  card.innerHTML='<span class="dash" aria-hidden="true">—</span><img src="avatars/'+avatar+'.svg" alt=""><span class="copy"><strong>'+escapeHtml(person)+'</strong>'+(song?'<span class="delimiter">; </span>'+song:'')+'</span>';
+  card.innerHTML='<span class="dash" aria-hidden="true">—</span><span class="face" aria-hidden="true"></span><span class="copy"><strong>'+escapeHtml(person)+'</strong>'+(song?'<span class="delimiter">; </span>'+song:'')+'</span>';
+  face(card.querySelector('.face'),person,i?null:me.photo);
   if(noteText){
     const line=document.createElement('span');
     line.className='noteLine';line.textContent=noteText;
@@ -284,7 +293,7 @@ async function save(changes){
      patch.appleId=patch.apple?.appleId??null;
      delete patch.apple;
    }
-   me=await request('settings',patch);
+   me={...await request('settings',patch),photo:me.photo};
  }else{
    if('noteText' in changes)localStorage.setItem('opennote-guest-text',changes.noteText);
    if('avatar' in changes)localStorage.setItem('opennote-guest-avatar',String(avatar));
@@ -395,9 +404,13 @@ function fullscreen(){
 }
 function applyLettering(font){
  const box=$('#lyrics');
+ box.dataset.auto=font;
+ font=preferredFont(current)??font;
  box.dataset.font=font;
  box.dataset.scene=fontScenes[font];
- const {weight,spacing}=variation(current);
+ const {weight,spacing,words,leading}=variation(current);
+ box.style.setProperty('--wordShift',words+'em');
+ box.style.setProperty('--leadingShift',leading);
  box.style.setProperty('--weightShift',weight);
  box.style.setProperty('--trackingShift',spacing+'em');
 }
@@ -410,8 +423,8 @@ function textMode(){
  $('#lettering').classList.toggle('clockOnly',!words&&!title);
  $('#dateline').hidden=words;
  player.classList.toggle('artMode',!words);
- $('#wordsButton').classList.toggle('unsynced',!!caption&&caption.offset==null);
- $('#wordsButton').setAttribute('aria-label',caption&&caption.offset==null?'match lyrics to this preview':'lyrics and timing');
+ $('#wordsButton').classList.toggle('unsynced',!!caption?.approximate);
+ $('#wordsButton').setAttribute('aria-label',caption?.approximate?'match lyrics to this preview':'lyrics and timing');
 }
 function deviceInfo(track){
  if(!('mediaSession' in navigator))return;
@@ -450,7 +463,7 @@ function play(track,autoplay=true){
  drawPlayer();deviceInfo(track);playback();
  if(autoplay)startAudio();
  resolveArt(track).catch(()=>{});
- if(track.preview)loadLyrics(track,playId);
+ if(!track.lines.length&&(track.preview||track.lookupLyrics))loadLyrics(track,playId);
 }
 function startAudio(){
  audio.play().catch(e=>{if(e.name!=='AbortError')toast('can’t play this audio. try another song.')});
@@ -494,11 +507,25 @@ function lyricSheet(){
  const track=current;
  if(!track)return;
  const rows=caption?.lines||track.lines;
- const prompt=caption?.timed?'tap the line you hear to match the timing.':
-    caption&&track.preview?'untimed lyrics · tap the line you hear for approximate timing.':lyricState;
+ const prompt=caption?.approximate?'approximate timing · tap the line you hear to adjust.':
+    caption?'tap the line you hear to match the timing.':lyricState;
  dialog.dataset.sheet='lyrics';
  modal('<h2>lyrics</h2><p id="syncHint"></p><div id="lyricActions"></div><div id="lyricRows"></div>');
  $('#syncHint').textContent=prompt;
+ const fontLabel=document.createElement('label');
+ fontLabel.textContent='song font';
+ const select=document.createElement('select');
+ select.id='songFont';
+ const automatic=Number($('#lyrics').dataset.auto);
+ select.add(new Option('automatic · '+lettering[automatic],''));
+ lettering.forEach((family,i)=>select.add(new Option(family,String(i))));
+ select.value=String(preferredFont(track)??'');
+ select.onchange=()=>{
+   setFont(track,select.value===''?null:Number(select.value));
+   applyLettering(Number($('#lyrics').dataset.auto));
+ };
+ fontLabel.append(select);
+ $('#lyricActions').after(fontLabel);
  function action(label,fn){
   const button=document.createElement('button');button.textContent=label;
   button.onclick=fn;$('#lyricActions').append(button);
@@ -507,7 +534,7 @@ function lyricSheet(){
   showLyrics=!showLyrics;textMode();dialog.close();
  });
  if(!rows.length&&lyricState!=='finding lyrics…'){
-  if(track.file)$('#syncHint').textContent=lyricState||'search lrclib by artist and song title. your file stays here.';
+  if(track.file)$('#syncHint').textContent=lyricState||'search lrclib and genius by artist and title. your file stays here.';
   action('find lyrics',()=>{loadLyrics(track,playId);lyricSheet()});
  }
  function link(label,url){
@@ -515,12 +542,16 @@ function lyricSheet(){
    el.href=url;el.textContent=label;$('#lyricActions').append(el);
  }
  if(track.preview)link('apple music ↗',track.store);
- if(caption)link('lrclib ↗','https://lrclib.net/');
+ if(caption)link(caption.source+' ↗',caption.url);
+ if(!rows.length&&lyricState!=='finding lyrics…'){
+   const {artist,title}=songInfo(track);
+   link('search genius ↗','https://genius.com/search?q='+encodeURIComponent(artist+' '+title));
+ }
  for(const [index,line] of rows.entries()){
   const entry=document.createElement('button');
   entry.textContent=line.text;
   entry.onclick=()=>{
-    if(caption&&(caption.timed||track.preview)){lineAt(track,caption,index,audio.currentTime);showLyrics=true;displayCaption()}
+    if(caption){lineAt(track,caption,index,audio.currentTime);showLyrics=true;displayCaption()}
     else if(!track.preview){audio.currentTime=line.time??line.fraction*track.duration;showLyrics=true;textMode()}
     dialog.close();
   };
@@ -635,7 +666,7 @@ for(const el of [dialog,legal])el.addEventListener('click',e=>{
 });
 const policies={
  terms:'<h2>terms of service</h2><p>effective december 14, 2026</p><h3>using opennote</h3><p>opennote is a music player for personal use. you can listen as a guest or create a profile. keep your login private and choose a username that does not impersonate someone else.</p><h3>music and notes</h3><p>guests see their own note on this device. signed-in listeners see their own note and one row per accepted friend. apple music notes use available previews. open the apple music link in the lyrics menu to hear the full song if available. only use audio and lyrics you have permission to use. you keep your rights to your own files.</p><h3>sharing</h3><p>if you turn sharing on, accepted friends can see your selected song and note text. when you request or accept a friendship, both of you see each other’s username, chosen display name and avatar. use a nickname, not contact details. don’t harass others or disrupt the service. turn sharing off at any time in profile.</p><h3>availability</h3><p>this is a preview. service and stored data may change or become unavailable. keep copies of your own music. you can stop using opennote or delete your account in profile.</p>',
- privacy:'<h2>privacy policy</h2><p>effective december 14, 2026</p><h3>your account</h3><p>opennote stores your username, optional display name, friend requests, friendships, site-specific sign-in identifier, selected avatar, catalog song, note text and preferences on this server. chatgpt manages sign-in. opennote counts recent friend requests to limit spam. opennote does not ask for your chatgpt password.</p><h3>email</h3><p>updates are off by default. an email address is stored only if you opt in. turning updates off and saving removes it. this preview has no outgoing mail service.</p><h3>music on your device</h3><p>imported songs, cover images and lyrics stay in this browser’s local storage and are never uploaded by opennote. they may be accessible to others with access to your device. guest imports, note text, avatar and selected guest song id are shared by guests on this browser. apple music previews load from apple when available. remove them in the note tab or clear site data.</p><h3>visibility and retention</h3><p>account notes are private unless you enable sharing. friend requests share your username, display name and avatar with the other person. sharing your note makes its text and song visible to accepted friends only. removing a friend ends that access. opennote uses no advertising or analytics trackers. album art and previews load from apple, which receives your network address. your browser sends searches and song or album ids directly to apple. the server stores the id of a selected apple music song. optional portrait lookup for imports sends the artist and album or title. no files are sent. opennote requests lyrics from lrclib for previews using recording ids or song details. for imports, online lyric searches run only when you tap find lyrics. timing adjustments for previews are saved in this browser. hosting infrastructure may process connection data. deleting an account removes its profile and friendships on this server and its imports on this browser. clear site data on any other device separately.</p>'
+ privacy:'<h2>privacy policy</h2><p>effective december 14, 2026</p><h3>your account</h3><p>custom photos and font choices stay on this device.</p><p>opennote stores your username, optional display name, friend requests, friendships, site-specific sign-in identifier, selected avatar, catalog song, note text and preferences on this server. chatgpt manages sign-in. opennote counts recent friend requests to limit spam. opennote does not ask for your chatgpt password.</p><h3>email</h3><p>updates are off by default. an email address is stored only if you opt in. turning updates off and saving removes it. this preview has no outgoing mail service.</p><h3>music on your device</h3><p>imported songs, cover images and lyrics stay in this browser’s local storage and are never uploaded by opennote. they may be accessible to others with access to your device. guest imports, note text, avatar and selected guest song id are shared by guests on this browser. apple music previews load from apple when available. remove them in the note tab or clear site data.</p><h3>visibility and retention</h3><p>account notes are private unless you enable sharing. friend requests share your username, display name and avatar with the other person. sharing your note makes its text and song visible to accepted friends only. removing a friend ends that access. opennote uses no advertising or analytics trackers. album art and previews load from apple, which receives your network address. your browser sends searches and song or album ids directly to apple. the server stores the id of a selected apple music song. optional portrait lookup for imports sends the artist and album or title. no files are sent. opennote requests lyrics from lrclib for previews using recording ids or song details. if that fails, genius receives the artist and title. for imports, online searches run when you enable them or tap find lyrics. timing adjustments for previews are saved in this browser. hosting infrastructure may process connection data. deleting an account removes its profile and friendships on this server and its imports on this browser. clear site data on any other device separately.</p>'
 };
 const policyLinks='<div class="links"><button data-policy="terms">terms of service</button><button data-policy="privacy">privacy policy</button></div>';
 document.addEventListener('click',e=>{
@@ -668,7 +699,8 @@ function renderFriends(){
   row.className='connection';
   const incoming=user.status==='received';
   const cancel=user.status==='sent'?'cancel':incoming?'decline':'remove';
-  row.innerHTML='<img alt="" src="avatars/'+user.avatar+'.svg"><span><strong>@'+escapeHtml(user.name)+'</strong><small>'+({friend:escapeHtml(user.display||'friends'),received:'friend request',sent:'request sent'}[user.status])+'</small></span>';
+  row.innerHTML='<span class="face" aria-hidden="true"></span><span><strong>@'+escapeHtml(user.name)+'</strong><small>'+({friend:escapeHtml(user.display||'friends'),received:'friend request',sent:'request sent'}[user.status])+'</small></span>';
+  face(row.querySelector('.face'),user.display||user.name);
   for(const label of incoming?['accept',cancel]:[cancel]){
     const button=document.createElement('button');button.type='button';button.className='text';button.textContent=label;
     button.onclick=async()=>{
@@ -682,16 +714,12 @@ function renderFriends(){
 }
 function profile(){
  const section=$('#settings');
- section.innerHTML='<div class="account"><img alt="" src="avatars/'+me.avatar+'.svg"><div><strong>'+escapeHtml(me.name)+'</strong><small>'+(signed?'your profile':'guest profile')+'</small></div><button class="text" id="change">change song</button></div><div class="avatars"></div>';
- const names=['cat','bunny','frog','puppy','duck','bear'];
- names.forEach((name,i)=>{
-  const button=document.createElement('button');button.setAttribute('aria-label',name+' avatar');button.setAttribute('aria-pressed',String(i===me.avatar));
-  button.innerHTML='<img src="avatars/'+i+'.svg" alt="">';
-  button.onclick=async()=>{
-   try{await save({avatar:i});$('.account img').src='avatars/'+i+'.svg';all('.avatars button').forEach((el,k)=>el.setAttribute('aria-pressed',String(k===i)))}
-   catch(e){toast(e.message)}
-  };
-  $('.avatars').append(button);
+ section.innerHTML='<div class="account"><button type="button" class="face" id="photoButton" aria-label="choose profile photo"></button><div><strong>'+escapeHtml(me.name)+'</strong><small>'+(signed?'your profile':'guest profile')+'</small></div><button class="text" id="change">change song</button></div><div class="photoTools"><input id="photoFile" type="file" accept="image/*" hidden><button class="text" id="editPhoto">add photo</button><button class="text" id="clearPhoto" hidden>remove</button></div><small id="photoStatus" role="status"></small>';
+ const owner=localKey();
+ photoPicker(section,me,modal,async photo=>{
+   if(owner!==localKey())return;
+   await library(photo?'save':'delete','photo:'+owner,photo);
+   if(owner===localKey())me.photo=photo;
  });
  $('#change').onclick=()=>showPage('music');
  const artwork=document.createElement('label');
@@ -754,8 +782,8 @@ async function leave(action){
  try{
    const key=localKey();
    await request(action,{});
-   if(action==='delete')try{localStorage.removeItem('opennote-art-'+key)}catch{}
-   if(action==='delete')await library('delete',key).catch(()=>toast('clear site data to remove local files.'));
+   if(action==='delete')try{localStorage.removeItem('opennote-art-'+key);localStorage.removeItem('opennote-fonts-'+key)}catch{}
+   if(action==='delete')await Promise.all([library('delete',key),library('delete','photo:'+key)]).catch(()=>toast('clear site data to remove local files.'));
    signed=false;me=guest();others=[];await restoreGuestNote();await loadLibrary();dialog.close();renderSession();showPage('home');
  }catch(e){dialog.close();toast(e.message)}
 }
@@ -776,6 +804,7 @@ function editSong(existing){
  </div>
  <label>song lettering<select id="typeface"><option value="">automatic</option>${lettering.map((name,i)=>'<option value="'+i+'">'+name+'</option>').join('')}</select></label>
  <label>tempo · bpm<input id="tempo" type="number" min="40" max="220" value="86" required></label>
+ <label class="option"><span>find missing lyrics<small>search lrclib and genius when playing this import. only song details are sent.</small></span><input type="checkbox" class="switch" id="lookupLyrics"></label>
  <label>lyrics · optional<textarea id="words" maxlength="16000" placeholder="one line at a time, or paste timed lyrics like [00:04.25] your first line"></textarea></label><label>or import a timed lyric file<input type="file" accept=".lrc,.txt" id="lrc"></label>
  <p class="error" role="alert"></p><button class="pill">${adding?'add to music':'save changes'}</button>
  </form>`);
@@ -808,6 +837,7 @@ function editSong(existing){
  dialog.addEventListener('close',()=>{generation++;artGeneration++;assignImage(img,null)},{once:true});
  title.oninput=by.oninput=tempo.oninput=recommend;
  if(existing){
+  $('#lookupLyrics').checked=!!draft.lookupLyrics;
   $('#album').value=draft.album||'';$('#lookupArt').checked=!!draft.lookupArt;
   title.value=draft.title;by.value=draft.artist;tempo.value=draft.bpm;
   if(draft.fixedFont)font.value=draft.font;
@@ -829,6 +859,7 @@ function editSong(existing){
   try{
    const tags=await readTags(file);
    if(count!==generation)return;
+   if(tags.words&&!$('#words').value)$('#words').value=tags.words;
    if(tags.title&&title.value===filename)title.value=tags.title.toLowerCase();
    if(tags.artist&&!by.value)by.value=tags.artist.toLowerCase();
    if(tags.bpm>=40&&tags.bpm<=220)tempo.value=Math.round(tags.bpm);
@@ -856,9 +887,10 @@ function editSong(existing){
   if(waiting)return;
   busy(1);error.textContent='';
   try{
-   const track={...draft,album:$('#album').value.trim().toLowerCase(),lookupArt:$('#lookupArt').checked,artVersion:1,title:title.value.trim().toLowerCase(),
+   const track={...draft,lyricVersion:1,lookupLyrics:$('#lookupLyrics').checked,album:$('#album').value.trim().toLowerCase(),lookupArt:$('#lookupArt').checked,artVersion:1,title:title.value.trim().toLowerCase(),
      artist:by.value.trim().toLowerCase()||'local music',bpm:Number(tempo.value),fixedFont:font.value!==''};
    if(!track.title)throw Error('enter a song title.');
+   if(adding)track.id=crypto.randomUUID();
    track.font=track.fixedFont?Number(font.value):matchFont(track,true);
    track.scene=fontScenes[track.font];track.fontVersion=1;
    const lrc=form.querySelector('#lrc').files[0];
@@ -867,7 +899,6 @@ function editSong(existing){
    if(adding){
     const file=track.file;
     if(!file||file.size>40*1024*1024||!file.type.startsWith('audio/'))throw Error('choose an audio file up to 40 mb.');
-    track.id=crypto.randomUUID();
     const src=URL.createObjectURL(file),preview=new Audio();
     try{
      track.duration=await new Promise((ok,no)=>{
@@ -879,7 +910,9 @@ function editSong(existing){
     if(!Number.isFinite(track.duration))throw Error('unable to read the song length.');
    }
    const rows=adding?[...locals,track]:locals.map(t=>t===existing?track:t);
-   await library('save',localKey(),rows);locals=rows;dialog.close();showPage('music');
+   await library('save',localKey(),rows);
+   if(track.fixedFont||existing?.fixedFont)setFont(track,null);
+   locals=rows;dialog.close();showPage('music');
    toast(adding?'added to this browser':'changes saved');
   }catch(e){error.textContent=e.message}
   finally{busy(-1)}

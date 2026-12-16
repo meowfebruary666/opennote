@@ -62,24 +62,53 @@ function songSeed(key){
  for(const c of key)seed=Math.imul(seed^c.codePointAt(0),16777619);
  return seed>>>0;
 }
-// Give repeated variable families a song-specific weight and tracking.
+function recordingKey(track){
+ const value=track.appleId?'apple-'+track.appleId:track.id||songKey(track);
+ return songSeed(value).toString(36)+'-'+songSeed(value+'|'+value.length).toString(36);
+}
 export function variation(track){
- if(songFont(track)!==undefined)return {weight:0,spacing:0};
- const seed=songSeed(songKey(track));
- return {weight:seed%141-70,spacing:((seed>>>12)%25-12)/1000};
+ const seed=songSeed(recordingKey(track));
+ return {weight:seed%151-75,spacing:((seed>>>8)%361-180)/10000,
+   words:((seed>>>17)%661-330)/10000,leading:((seed>>>23)%79-39)/1000};
 }
 const reserved=new Set(featuredFonts.values());
 const pool=lettering.map((_,i)=>i).filter(i=>!reserved.has(i));
-// Remember preview choices in memory only. Saved imports carry their choice
-// with them in the local library. Editing a draft doesn't consume a font.
-const assignments=new Map();
+const assignments=new Map(),overrides=new Map();
+let storageKey;
+export function loadLettering(owner){
+ storageKey='opennote-fonts-'+owner;
+ assignments.clear();overrides.clear();
+ try{
+   const state=JSON.parse(localStorage.getItem(storageKey)||'{}');
+   for(const [key,font] of state.auto||[])if(pool.includes(font))assignments.set(key,font);
+   for(const [key,font] of state.manual||[])if(Number.isInteger(font)&&lettering[font])overrides.set(key,font);
+ }catch{}
+}
+function persist(){
+ if(!storageKey)return;
+ try{localStorage.setItem(storageKey,JSON.stringify({auto:[...assignments],manual:[...overrides]}))}catch{}
+}
+function remember(key,font){
+ assignments.set(key,font);
+ if(assignments.size>5000)assignments.delete(assignments.keys().next().value);
+ persist();
+}
+export function preferredFont(track){
+ return overrides.get(recordingKey(track));
+}
+export function setFont(track,font){
+ const key=recordingKey(track);
+ if(font==null)overrides.delete(key);
+ else if(Number.isInteger(font)&&lettering[font])overrides.set(key,font);
+ persist();
+}
 export function matchFont(track,commit=false){
  const chosen=songFont(track);
  if(chosen!==undefined)return chosen;
- const key=songKey(track);
+ const key=recordingKey(track);
  if(assignments.has(key))return assignments.get(key);
  if(track.fontVersion===1&&pool.includes(track.font)){
-   if(commit)assignments.set(key,track.font);
+   if(commit)remember(key,track.font);
    return track.font;
  }
  const {palette={},bpm=90,genre=''}=track;
@@ -107,7 +136,7 @@ export function matchFont(track,commit=false){
    const score=weights[fontScenes[i]]+.45*seed/4294967296;
    if(score>best){best=score;choice=i}
  }
- if(commit)assignments.set(key,choice);
+ if(commit)remember(key,choice);
  return choice;
 }
 
@@ -362,6 +391,7 @@ export function showArt(img,track,audio,reduce,onPalette){
      }
    }catch{
      stage.hidden=true;
+     onPalette?.({});
      img.style.visibility='visible';
      img.style.maskImage=img.style.webkitMaskImage='none';
    }
@@ -386,7 +416,7 @@ export function showArt(img,track,audio,reduce,onPalette){
  let retry;
  function load(){
    if(!alive)return;
-   if(!retry&&!sources.length){panel.classList.add('noArtwork');return}
+   if(!retry&&!sources.length){panel.classList.add('noArtwork');onPalette?.({});return}
    const next=retry||sources.shift();
    if(!retry&&typeof next==='string'&&next.startsWith('https://')){
      img.crossOrigin='anonymous';

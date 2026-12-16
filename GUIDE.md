@@ -2,7 +2,7 @@
 
 ## mobile builds
 
-the [release](https://github.com/meowfebruary666/opennote/releases/latest) includes a signed android apk and an unsigned iphone ipa. use sign up on home or profile to create a device account. the password protects your profile and note when signed out. imported music stays in local storage without password encryption. there is no password recovery or cloud backup. web accounts and friend lists are separate.
+the [release](https://github.com/meowfebruary666/opennote/releases/latest) includes a signed android apk and an unsigned iphone ipa. use sign up on home or profile to create a device account. you stay signed in until you log out. the password protects your profile and note when signed out. choose add photo in profile to crop a picture. photos are saved on this device. imported music stays in local storage without password encryption. there is no password recovery or cloud backup. web accounts and friend lists are separate.
 
 build from the repository root with python 3, imagemagick and esbuild 0.28.2 on your path.
 
@@ -62,7 +62,11 @@ add up to 120 characters, a song or both. search by title, artist or album, or p
 
 catalog playback uses short previews from apple’s us store. the local server accepts an optional `APPLE_MUSIC_DEVELOPER_TOKEN` and falls back to public itunes search. keep the token on the server. personal playlists and subscription playback are unavailable.
 
-lyrics come from lrclib. open the lyrics menu and tap the line you hear to adjust timing. for imports, you can paste lyrics, add an lrc file or send track details to lrclib to look for a match.
+opennote checks lrclib and then tries the public song page on genius. availability depends on the recording and the provider. if a preview has no known start time, lyrics begin at the first line. open the lyrics menu and tap the line you hear to align it. plain lyrics use approximate timing.
+
+imports use embedded lyrics. you can paste lyrics, add an lrc file or enable find missing lyrics for that track. online searches send song details to the providers. audio files stay on the device.
+
+use song font in the lyrics menu to override automatic lettering. opennote mixes 30 bundled font families with per-track weight, spacing and line height. choices stay on this device.
 
 local audio files can be up to 40 mb. embedded artwork, tempo and track tags are read on the device. add a jpeg, png or webp cover up to 12 mb. use note → edit to choose the focal point and typeface. portrait lookup sends the artist and album or song title to apple. when a fullscreen crop would lose too much artwork, the player centers the original cover.
 
@@ -71,6 +75,7 @@ local audio files can be up to 40 mb. embedded artwork, tempo and track tags are
 ```sh
 python -m unittest discover -s tests
 node tests/display.mjs
+node tests/lyrics.mjs
 python tests/browser.py
 # after both mobile builds, with playwright chromium and webkit installed
 python tests/mobile.py

@@ -62,8 +62,10 @@ for size,scale in [(120,2),(180,3)]:
         run('convert','public/opennote-512.png','-resize',str(size),icon)
 info = dict(CFBundleName='opennote', CFBundleDisplayName='opennote',
     CFBundleExecutable='Opennote',CFBundleIdentifier='app.opennote.notes',
-    CFBundleShortVersionString='1.0.1',CFBundleVersion='2',CFBundlePackageType='APPL',
+    CFBundleShortVersionString='1.1.0',CFBundleVersion='3',CFBundlePackageType='APPL',
     CFBundleInfoDictionaryVersion='6.0',CFBundleDevelopmentRegion='en',LSRequiresIPhoneOS=True,
+    NSPhotoLibraryUsageDescription='choose a picture for your profile or song artwork.',
+    NSCameraUsageDescription='take a picture for your profile or song artwork.',
     UIDeviceFamily=[1],MinimumOSVersion='16.0',UILaunchScreen={},UIUserInterfaceStyle='Dark',
     UIApplicationSceneManifest={
         'UIApplicationSupportsMultipleScenes': False,

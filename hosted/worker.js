@@ -66,7 +66,7 @@ async function remote(url){
  try{
   let target=new URL(url);
   const allowed=target.origin;
-  check(['https://lrclib.net','https://music.apple.com'].includes(allowed));
+  check(['https://lrclib.net','https://music.apple.com','https://genius.com'].includes(allowed));
   for(let i=0;i<3;i++){
    const r=await fetch(target.href,{signal:controller.signal,redirect:'manual',credentials:'omit',
      headers:{'Accept-Language':'en-US','User-Agent':'opennote music notes/1.0'}});
@@ -143,8 +143,13 @@ async function api(req,env,route){
  if(req.method==='GET'&&route==='me')return json({me:uid?view(await profile()):null,authenticated:!!uid});
  check(req.method===(route==='notes'?'GET':'POST'),'method not allowed.',405);
  const p=req.method==='POST'?await payload(req):{};
- if(route==='lyrics'||route==='portrait'){
+ if(route==='lyrics'||route==='portrait'||route==='genius'){
   limitMusic(uid);
+  if(route==='genius'){
+    fields(p,['path']);
+    check(typeof p.path==='string'&&/^[a-zA-Z0-9-]{1,212}-lyrics$/.test(p.path));
+    return json({html:await remote('https://genius.com/'+p.path)});
+  }
   if(route==='lyrics')return json({lyrics:await lyrics(p)});
   fields(p,['albumId']);
   return json({portrait:await portrait(p.albumId)});

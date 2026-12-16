@@ -117,8 +117,9 @@ with sync_playwright() as pw:
  p.wait_for_selector('#home:not([hidden])')
  assert p.inner_text('#featured .title')=='all i need'
  p.click('[data-page=profile]')
- p.click('.avatars button:nth-child(4)')
- p.wait_for_selector('.avatars button:nth-child(4)[aria-pressed=true]')
+ p.set_input_files('#photoFile','public/covers/currents.jpg')
+ p.click('#savePhoto')
+ p.wait_for_selector('#photoButton img')
  p.click('#updates')
  p.fill('#email','example@example.invalid')
  p.fill('#display','orchid')

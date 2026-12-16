@@ -27,6 +27,26 @@ public final class MainActivity extends Activity {
         String path = url.getPath();
         if (path == null || path.contains("..") || !"https".equals(url.getScheme())) return error();
         try {
+            if (path.matches("/genius/[a-zA-Z0-9-]{1,212}-lyrics")) {
+                URL urlPage=new URL("https://genius.com/"+path.substring(8));
+                HttpURLConnection con=(HttpURLConnection)urlPage.openConnection();
+                con.setConnectTimeout(5000);
+                con.setReadTimeout(6000);
+                con.setInstanceFollowRedirects(false);
+                try {
+                    if (con.getResponseCode()!=200 || con.getContentLengthLong()>3000000) return error();
+                    try (InputStream stream=con.getInputStream()) {
+                        ByteArrayOutputStream body=new ByteArrayOutputStream();
+                        byte[] buf=new byte[16384];
+                        int n;
+                        while ((n=stream.read(buf))!=-1) {
+                            if (body.size()+n>3000000) return error();
+                            body.write(buf,0,n);
+                        }
+                        return new WebResourceResponse("text/plain","utf-8",new ByteArrayInputStream(body.toByteArray()));
+                    }
+                } finally { con.disconnect(); }
+            }
             if (path.equals("/catalog/search") || path.equals("/catalog/lookup")) {
                 String query = url.getEncodedQuery();
                 if (query == null || query.length()>2500) return error();
@@ -81,7 +101,7 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest request) {
                 Uri u=request.getUrl();
                 if ("https".equals(u.getScheme()) && ("music.apple.com".equals(u.getHost()) ||
-                    "lrclib.net".equals(u.getHost()))) {
+                    "genius.com".equals(u.getHost()) || "lrclib.net".equals(u.getHost()))) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW,u)); }
                     catch (android.content.ActivityNotFoundException ignored) {}
                 }
@@ -95,7 +115,9 @@ public final class MainActivity extends Activity {
                 pending=callback;
                 Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
-                pick.setType("*/*");
+                String[] types=params.getAcceptTypes();
+                if (types!=null && types.length>0 && types[0].startsWith("image/")) pick.setType("image/*");
+                else pick.setType("*/*");
                 try { startActivityForResult(pick,1); }
                 catch (android.content.ActivityNotFoundException e) {
                     pending=null;callback.onReceiveValue(null);

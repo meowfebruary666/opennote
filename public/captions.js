@@ -1,3 +1,4 @@
+import {lookup,songInfo} from './lookup.js';
 import {lyrics} from './tracks.js';
 
 // Preview start times are positions in the corresponding full recording.
@@ -21,38 +22,46 @@ export function timedLines(lines,offset,duration){
 
 export async function fetchCaption(track,request){
  const clip=clips[track.id];
- const query=clip?{recording:clip[0]}:{
-   artist:track.artist.split(', ')[0],title:track.title,album:track.album||'',
-   duration:Math.round(track.fullDuration||track.duration)
- };
- const key=JSON.stringify(query);
+ const info=songInfo(track);
+ const key=JSON.stringify([clip?.[0],info]);
  if(!cache.has(key)){
    if(cache.size>=40)cache.delete(cache.keys().next().value);
-   cache.set(key,request('lyrics',query).catch(e=>{cache.delete(key);throw e}));
+   cache.set(key,lookup(track,clip,request).then(value=>{
+     if(!value)cache.delete(key);
+     return value;
+   },e=>{cache.delete(key);throw e}));
  }
- const {lyrics:result}=await cache.get(key);
+ const result=await cache.get(key);
  if(!result)return null;
  let text=result.text.replace(/^\[\d+:\d+(?:\.\d+)?\][ \t]*♪[ \t]*$/gm,'');
  // The store preview uses the clean version of this recording.
  if(track.id==='apple-1442846038')text=text.replace(/\b(ass|shit|fuck|nigg[ae]r?s?)\b/gi,'•••');
  const lines=lyrics(text,true);
  if(!lines.length)return null;
- if(!result.timed&&track.preview){
-  for(const line of lines)line.time=line.fraction*track.fullDuration;
+ const timed=lines.every(l=>Number.isFinite(l.time));
+ if(!timed){
+   const length=info.duration||Math.max(track.duration||30,lines.length*3.5);
+   for(const line of lines)line.time=line.fraction*length;
  }
- let offset=track.preview?clip?.[1]:0;
+ let offset=track.preview&&timed?clip?.[1]:0;
+ let approximate=!timed||offset==null;
  if(track.preview){
    try{
     const saved=localStorage.getItem('opennote-time-'+track.id+'-'+result.id);
-    if(saved!==null&&Number.isFinite(Number(saved)))offset=Number(saved);
+    if(saved!==null&&Number.isFinite(Number(saved))){offset=Number(saved);approximate=!timed}
    }catch{}
+   if(offset==null||!timedLines(lines,offset,track.duration).length){
+     offset=lines[0].time;
+     approximate=true;
+   }
  }
- return {lines,offset,id:result.id,timed:result.timed};
+ return {lines,offset,id:result.id,timed,approximate,source:result.source,url:result.url};
 }
 export function lineAt(track,caption,index,t){
  const position=caption.lines[index].time;
  if(position===undefined)return;
  caption.offset=position-t;
+ caption.approximate=!caption.timed;
  if(track.preview){
   try{localStorage.setItem('opennote-time-'+track.id+'-'+caption.id,String(caption.offset))}catch{}
  }

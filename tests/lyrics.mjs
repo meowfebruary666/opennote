@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {lyrics} from '../public/tracks.js';
+import {fetchCaption,timedLines,lineAt} from '../public/captions.js';
+import {geniusPath,songInfo} from '../public/lookup.js';
+import {loadLettering,matchFont,variation,preferredFont,setFont} from '../public/artwork.js';
+
+const storage=new Map();
+globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
+const track={preview:true,title:'daylight (feat. a guest)',artist:'sample artist',fullDuration:180,duration:30,id:'apple-42'};
+assert.equal(geniusPath(songInfo(track)),'Sample-artist-daylight-lyrics');
+assert.equal(lyrics('one\ntwo')[1].text,'two');
+const queries=[];
+const result=await fetchCaption(track,async (path,q)=>{
+  queries.push(q.title);
+  return {lyrics:q.title==='daylight'?{text:'[00:45.00]first line\n[00:48.00]next line',id:900,timed:true}:null};
+});
+assert.equal(queries.length,2);
+assert.ok(result.approximate);
+assert.equal(timedLines(result.lines,result.offset,30)[0].time,0);
+lineAt(track,result,1,1);
+assert.equal(timedLines(result.lines,result.offset,30)[1].time,1);
+const cached=await fetchCaption(track,()=>assert.fail('cache miss'));
+assert.equal(cached.offset,47);
+const plain=await fetchCaption({...track,title:'plain'},async()=>({lyrics:{text:'one\ntwo',id:901,timed:false}}));
+assert.equal(plain.lines[0].text,'one');
+assert.ok(plain.approximate);
+assert.equal(plain.lines[1].time,90);
+assert.equal(songInfo({...track,fullDuration:undefined}).duration,0);
+
+loadLettering('test-account');
+const tracks=Array.from({length:500},(_,id)=>({...track,id:'apple-'+id,appleId:id+1}));
+const choices=tracks.map(t=>[matchFont(t,true),variation(t)]);
+assert.equal(new Set(choices.map(c=>JSON.stringify(c))).size,tracks.length);
+setFont(tracks[42],8);
+loadLettering('test-account');
+assert.equal(preferredFont(tracks[42]),8);
+assert.equal(preferredFont(tracks[43]),undefined);
+for(const [i,t] of tracks.entries())assert.deepEqual([matchFont(t,true),variation(t)],choices[i]);
+loadLettering('other');
+assert.equal(preferredFont(tracks[42]),undefined);
+console.log('lyric timing, metadata fallback and 500 persistent song styles passed');

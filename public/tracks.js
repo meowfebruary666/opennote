@@ -7,7 +7,7 @@ export function lyrics(text,external=false){
   if(external&&line.length>110)line=line.slice(0,109)+'…';
   if(line.length>110)throw Error('keep each lyric line under 110 characters.');
   if(marks.length)for(const m of marks)timed.push({time:Number(m[1])*60+Number(m[2]),text:line});
-  else plain.push({text:line});
+  else plain.push(line);
  }
  if(timed.length)return timed.sort((a,b)=>a.time-b.time);
  return plain.map((text,i)=>({text,fraction:i/plain.length}));

@@ -7,7 +7,7 @@ import json
 root = Path("build/web")
 shutil.rmtree(root, ignore_errors=True)
 root.mkdir(parents=True)
-for name in ['avatars','fonts','covers']:
+for name in ['fonts','covers']:
     shutil.copytree(Path('public')/name,root/name)
 for name in ['style.css','opennote-192.png','logo.svg']:
     shutil.copyfile(Path('public')/name,root/name)

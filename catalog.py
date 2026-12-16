@@ -263,3 +263,13 @@ def lyric_lookup(recording, artist, title, album, duration, hour):
 def lyric_result(data: LyricQuery):
     return {'lyrics': lyric_lookup(data.recording, data.artist, data.title, data.album,
                                     data.duration, int(time.time() // 3600))}
+
+
+class SongPage(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    path: str = Field(pattern=r'^[a-zA-Z0-9-]{1,212}-lyrics$')
+
+
+@router.post('/genius')
+def song_page(data: SongPage):
+    return {'html': read('https://genius.com/' + data.path)}

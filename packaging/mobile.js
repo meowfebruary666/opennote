@@ -34,17 +34,32 @@ async function catalog(term){
 }
 async function lyrics(q){
  const path=q.recording?'get/'+q.recording:'search?'+new URLSearchParams({artist_name:q.artist,track_name:q.title});
- const res=await fetch('https://lrclib.net/api/'+path,{credentials:'omit'});
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),4500);
+ let res;
+ try{res=await fetch('https://lrclib.net/api/'+path,{credentials:'omit',signal:controller.signal})}
+ finally{clearTimeout(timeout)}
  if(!res.ok)return null;
  const data=await res.json();
  const norm=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
- const row=q.recording?data:data.find(r=>norm(r.trackName)===norm(q.title)&&
-   norm(r.artistName.split(',')[0])===norm(q.artist)&&(!q.duration||Math.abs(r.duration-q.duration)<=5)
-   &&(r.syncedLyrics||r.plainLyrics));
+ const row=q.recording?data:data.filter(r=>r.artistName&&r.trackName&&norm(r.trackName)===norm(q.title)&&
+   [norm(r.artistName),norm(r.artistName.split(/, | & | feat\. /i)[0])].includes(norm(q.artist))&&
+   (!q.duration||Math.abs(r.duration-q.duration)<=8)&&(r.syncedLyrics||r.plainLyrics))
+   .sort((a,b)=>Number(!!b.syncedLyrics)-Number(!!a.syncedLyrics)||
+      Number(norm(b.albumName||'')===norm(q.album))-Number(norm(a.albumName||'')===norm(q.album))||
+      Math.abs(a.duration-q.duration)-Math.abs(b.duration-q.duration))[0];
  const text=row?.syncedLyrics||row?.plainLyrics;
  return text&&text.length<=64000?{text,timed:!!row.syncedLyrics,id:row.id}:null;
 }
 window.opennoteMobile=async(path,data)=>{
+ if(path==='genius'){
+   if(!/^[a-zA-Z0-9-]{1,212}-lyrics$/.test(data.path))return {html:null};
+   const ios=window.webkit?.messageHandlers?.apple;
+   const page='genius/'+data.path;
+   if(ios)return {html:await ios.postMessage(page)};
+   const res=await fetch(page,{credentials:'omit'});
+   return {html:res.ok?await res.text():null};
+ }
  if(path==='portrait')return {portrait:null};
  if(path==='lyrics')return {lyrics:await lyrics(data)};
  if(path==='catalog'){

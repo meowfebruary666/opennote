@@ -5,7 +5,7 @@
 #import "interfaces.h"
 #endif
 
-// Only the two public iTunes endpoints are available to the bundled page.
+// Expose only catalog queries and public song pages to the bundled player.
 @interface AppleCatalog : NSObject <WKScriptMessageHandlerWithReply>
 @end
 @implementation AppleCatalog
@@ -13,21 +13,35 @@
       didReceiveScriptMessage:(WKScriptMessage *)message
                  replyHandler:(void (^)(id, NSString *))reply {
     NSString *path = message.body;
-    if (![path isKindOfClass:[NSString class]] || path.length > 2500 ||
-        !([path hasPrefix:@"search?"] || [path hasPrefix:@"lookup?"])) {
+    if (![path isKindOfClass:[NSString class]] || path.length > 2500) {
         reply(0, @"invalid search");
         return;
     }
-    NSURL *url = [NSURL URLWithString:[@"https://itunes.apple.com/" stringByAppendingString:path]];
+    NSURL *url = 0;
+    BOOL songPage = [path hasPrefix:@"genius/"];
+    if (songPage && [path hasSuffix:@"-lyrics"] && path.length <= 226) {
+        NSString *slug = [path substringFromIndex:7];
+        for (unsigned long i=0; i<slug.length; i++) {
+            unsigned short c=[slug characterAtIndex:i];
+            if (c!='-' && !(c>='a' && c<='z') && !(c>='A' && c<='Z') && !(c>='0' && c<='9')) {
+                reply(0, @"invalid song");
+                return;
+            }
+        }
+        url = [NSURL URLWithString:[@"https://genius.com/" stringByAppendingString:slug]];
+    } else if ([path hasPrefix:@"search?"] || [path hasPrefix:@"lookup?"]) {
+        url = [NSURL URLWithString:[@"https://itunes.apple.com/" stringByAppendingString:path]];
+    }
     if (!url) { reply(0, @"invalid search"); return; }
     [[[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSString *json = 0;
-        if (!error && data.length && data.length <= 3000000) {
+        if (!error && data.length && data.length <= 3000000 &&
+            (!songPage || [response.URL.absoluteString hasPrefix:@"https://genius.com/"])) {
             json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
         }
         [[NSOperationQueue mainQueue] addOperationWithBlock:^{
             if (json) reply(json, 0);
-            else reply(0, @"apple music unavailable");
+            else reply(0, @"music service unavailable");
         }];
     }] resume];
 }
@@ -85,6 +99,7 @@
     }
     decision(WKNavigationActionPolicyCancel);
     if ([url.absoluteString hasPrefix:@"https://music.apple.com/"] ||
+        [url.absoluteString hasPrefix:@"https://genius.com/"] ||
         [url.absoluteString hasPrefix:@"https://lrclib.net/"]) {
         [[UIApplication sharedApplication] openURL:url options:[NSDictionary dictionary] completionHandler:0];
     }
