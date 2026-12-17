@@ -27,9 +27,10 @@ public final class MainActivity extends Activity {
         String path = url.getPath();
         if (path == null || path.contains("..") || !"https".equals(url.getScheme())) return error();
         try {
-            boolean spotify=path.matches("/spotify/[a-zA-Z0-9]{22}");
+            boolean collection=path.matches("/spotify/(album|artist|playlist)/[a-zA-Z0-9]{22}");
+            boolean spotify=collection || path.matches("/spotify/[a-zA-Z0-9]{22}");
             if (spotify || path.matches("/genius/[a-zA-Z0-9-]{1,212}-lyrics")) {
-                URL urlPage=new URL(spotify ? "https://open.spotify.com/track/"+path.substring(9)
+                URL urlPage=new URL(spotify ? "https://open.spotify.com/"+(collection?"embed/":"track/")+path.substring(9)
                         : "https://genius.com/"+path.substring(8));
                 HttpURLConnection con=(HttpURLConnection)urlPage.openConnection();
                 con.setConnectTimeout(5000);

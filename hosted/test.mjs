@@ -93,6 +93,16 @@ try{
  await call('b','spotify',{id:'../test'},400);
  await call('b','spotify',{id:'4Na0siMtWOW9pJoWJ1Ponv'},502);
  assert.equal(count,1);
+ const id='6dVIqQ8qmQ5GBnJ9shOYGE',uri='spotify:album:'+id;
+ await call('b','spotify',{id,kind:'../other'},400);
+ const entity={uri,trackList:[{uri:'spotify:track:7c378mlmubSu7NGkLFa4sN',title:'airbag',extra:'ignored'}]};
+ globalThis.fetch=async url=>{
+   assert.equal(url,'https://open.spotify.com/embed/album/'+id);
+   return new Response('<script id="__NEXT_DATA__">'+JSON.stringify({props:{pageProps:{state:{data:{entity}}}}})+'</script>');
+ };
+ const collection=await call('b','spotify',{id,kind:'album'});
+ assert.equal(collection.trackList[0].title,'airbag');
+ assert.equal(collection.trackList[0].extra,undefined);
  globalThis.fetch=async()=>Response.json({id:9,syncedLyrics:'sample'});
  assert.equal((await call('b','lyrics',{recording:9})).lyrics.text,'sample');
 }finally{globalThis.fetch=fetchOriginal}

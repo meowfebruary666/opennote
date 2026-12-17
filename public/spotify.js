@@ -6,17 +6,41 @@ const oldIds={
 };
 export const migratedId=value=>valid(value)?value:Object.hasOwn(oldIds,value)?oldIds[value]:null;
 
-export function spotifyId(term){
+export function spotifyLink(term){
  const value=term.trim();
- const uri=value.match(/^spotify:track:([a-zA-Z0-9]{22})$/);
- if(uri)return uri[1];
+ const uri=value.match(/^spotify:(track|album|playlist|artist):([a-zA-Z0-9]{22})$/);
+ if(uri)return {kind:uri[1],id:uri[2]};
  if(!/^(?:https?:|spotify:|open\.spotify\.com\/)/i.test(value))return null;
  try{
    const url=new URL(value.startsWith('open.')?'https://'+value:value);
-   const id=url.pathname.match(/^\/(?:intl-[a-zA-Z-]+\/)?(?:embed\/)?track\/([a-zA-Z0-9]{22})\/?$/)?.[1];
-   if(url.origin==='https://open.spotify.com'&&!url.password&&!url.username&&id)return id;
+   const match=url.pathname.match(/^\/(?:intl-[a-zA-Z-]+\/)?(?:embed\/)?(track|album|playlist|artist)\/([a-zA-Z0-9]{22})\/?$/);
+   if(url.origin==='https://open.spotify.com'&&!url.password&&!url.username&&match)return {kind:match[1],id:match[2]};
  }catch{}
- throw Error('paste a spotify track link or a spotify:track uri.');
+ throw Error('paste a spotify track, album, playlist or artist link.');
+}
+export function spotifyId(term){
+ const link=spotifyLink(term);
+ return link?.kind==='track'?link.id:null;
+}
+export function collectionRows(entity,{kind,id}){
+ if(entity?.uri!=='spotify:'+kind+':'+id||!Array.isArray(entity.trackList))throw Error('this spotify collection is unavailable.');
+ const tracks=[],seen=new Set();
+ for(const item of entity.trackList.slice(0,1000)){
+   const key=item?.uri?.match?.(/^spotify:track:([a-zA-Z0-9]{22})$/)?.[1];
+   if(!key||seen.has(key)||typeof item.title!=='string'||!item.title.trim())continue;
+   seen.add(key);
+   const text=value=>typeof value==='string'?value.slice(0,300).trim().toLowerCase():'';
+   tracks.push({id:'spotify-'+key,spotifyId:key,title:text(item.title),artist:text(item.subtitle)||text(entity.subtitle),
+     album:kind==='album'?text(entity.title):'',preview:true,pending:true,duration:30});
+ }
+ if(!tracks.length)throw Error('no public tracks found. try a song link.');
+ return tracks;
+}
+export function parseCollection(html,link){
+ const json=html.match(/<script\b[^>]*\bid="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i)?.[1];
+ let entity;
+ try{entity=JSON.parse(json).props.pageProps.state.data.entity}catch{}
+ return collectionRows(entity,link);
 }
 export function openSpotify(url){
  const a=document.createElement('a');

@@ -30,15 +30,21 @@
             }
         }
         url = [NSURL URLWithString:[@"https://genius.com/" stringByAppendingString:slug]];
-    } else if (spotify && path.length==30) {
-        NSString *track = [path substringFromIndex:8];
+    } else if (spotify) {
+        unsigned long offset = 8;
+        if ([path hasPrefix:@"spotify/album/"]) offset=14;
+        else if ([path hasPrefix:@"spotify/artist/"]) offset=15;
+        else if ([path hasPrefix:@"spotify/playlist/"]) offset=17;
+        if (path.length!=offset+22) { reply(0, @"invalid spotify link"); return; }
+        NSString *track = [path substringFromIndex:offset];
         for (unsigned long i=0; i<track.length; i++) {
             unsigned short c=[track characterAtIndex:i];
             if (!(c>='a' && c<='z') && !(c>='A' && c<='Z') && !(c>='0' && c<='9')) {
                 reply(0, @"invalid track"); return;
             }
         }
-        url = [NSURL URLWithString:[@"https://open.spotify.com/track/" stringByAppendingString:track]];
+        NSString *base = offset==8 ? @"https://open.spotify.com/track/" : @"https://open.spotify.com/embed/";
+        url = [NSURL URLWithString:[base stringByAppendingString:[path substringFromIndex:8]]];
     }
     if (!url) { reply(0, @"invalid search"); return; }
     [[[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {

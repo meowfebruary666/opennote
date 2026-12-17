@@ -3,6 +3,7 @@ import json
 import re
 import time
 from collections import deque
+from typing import Literal
 from functools import lru_cache
 from threading import Lock, BoundedSemaphore
 from urllib.parse import urlencode, urlsplit, urljoin
@@ -46,12 +47,25 @@ def read(url):
 
 
 class SpotifyTrack(BaseModel):
+    kind: Literal['track','playlist','album','artist'] = 'track'
     model_config = ConfigDict(extra='forbid',strict=True)
     id: str = Field(pattern=r'^[a-zA-Z0-9]{22}$')
 
 
 @router.post('/spotify')
 def spotify(track: SpotifyTrack):
+    if track.kind != 'track':
+        page = read('https://open.spotify.com/embed/' + track.kind + '/' + track.id)
+        try:
+            match = re.search(r'<script\b[^>]*\bid="__NEXT_DATA__"[^>]*>(.*?)</script>',page,re.S)
+            entity = json.loads(match[1])['props']['pageProps']['state']['data']['entity']
+            if entity['uri'] != f'spotify:{track.kind}:{track.id}':
+                raise ValueError()
+            rows = [{k: row[k] for k in ('uri','title','subtitle') if isinstance(row.get(k),str)}
+                    for row in entity['trackList'][:1000] if isinstance(row,dict)]
+            return dict(uri=entity['uri'],title=entity.get('title'),subtitle=entity.get('subtitle'),trackList=rows)
+        except (KeyError,ValueError,TypeError,AttributeError):
+            raise HTTPException(502,'this spotify collection is unavailable.')
     page = read('https://open.spotify.com/track/' + track.id)
     return {'html':page[:200000].split('</head>',1)[0]}
 

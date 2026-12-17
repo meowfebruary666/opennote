@@ -1,5 +1,5 @@
 import {searchTracks} from './search.js';
-import {catalog,resolveNote,spotifyId,migratedId,searchSpotify,openSpotify} from './spotify.js';
+import {catalog,resolveNote,spotifyLink,collectionRows,parseCollection,migratedId,searchSpotify,openSpotify} from './spotify.js';
 import {activeLine,lyricText,originalLyrics,clipStart,setupPicker} from './player.js';
 import {syncWords} from './sync.js';
 import {verificationForm} from './verification.js';
@@ -254,6 +254,12 @@ function editText(){
  if($('#removeTrack'))$('#removeTrack').onclick=()=>commit(box.value,true);
 }
 $('#writeText').onclick=$('#textPreview').onclick=editText;
+// Keep tracks opened via Spotify searchable for this session, isolated by profile.
+let openedFor,opened=new Map();
+function openedTracks(){
+ if(openedFor!==localKey()){opened.clear();openedFor=localKey()}
+ return opened;
+}
 function music(found=null){
  textPreview();
  searchVersion++;
@@ -270,7 +276,10 @@ function music(found=null){
  const matches=suggestions(me,available,genre=>{
    $('#query').value=genre;music();$('#catalog').click();
  });
- for(const t of matches){
+ let cursor=0;
+ function appendPage(){
+ const end=found?Math.min(matches.length,cursor+24):matches.length;
+ for(const t of matches.slice(cursor,end)){
   const row=document.createElement('div');row.className='row';
   const selected=sameTrack(note(),t);
   row.innerHTML='<button class="songInfo"><span class="art">'+icon('play')+'</span><span><strong>'+escapeHtml(t.title)+'</strong><small>'+escapeHtml(t.artist)+'</small></span></button><span class="length">'+duration(Math.round(t.duration))+'</span><button class="icon use '+(selected?'active':'')+'" aria-label="'+(selected?'edit note start':'choose note start')+'">'+icon(selected?'check':'plus')+'</button>'+(t.file?'<button class="edit text" aria-label="edit cover and font">edit</button><button class="icon remove" aria-label="remove local song">'+icon('trash')+'</button>':'');
@@ -312,6 +321,16 @@ function music(found=null){
   if(t.file)row.querySelector('.remove').onclick=()=>removeSong(t);
   area.append(row);thumbnail(row.querySelector('.art'),t);
  }
+ cursor=end;
+ if(cursor<matches.length){
+   const more=document.createElement('button');
+   more.className='text moreSongs';
+   more.textContent='show more · '+(matches.length-cursor)+' left';
+   more.onclick=()=>{more.remove();appendPage()};
+   area.append(more);
+ }
+ }
+ appendPage();
  if(!area.children.length)area.textContent=found?'no matches. try another title or paste a spotify track link.':'press search to find more songs.';
 }
 $('#fullCatalog').onclick=()=>searchSpotify($('#query').value);
@@ -326,17 +345,34 @@ $('#catalog').onclick=async()=>{
  $('#query').blur();
  $('#catalog').disabled=true;
  const status=$('#searchStatus');
- status.hidden=false;status.textContent='searching spotify…';
+ status.hidden=false;status.textContent='searching…';
  try{
-  const id=spotifyId(term);
-  const found=previews.find(t=>t.spotifyId===id);
-  const songs=id?(found?[found]:await request('catalog',{term})):
-    await searchTracks(term,[...locals,...(me.spotify?[me.spotify]:[]),...previews]);
-  if(version===searchVersion){
-    music(songs);
-    if(id&&songs.length){
-      status.hidden=false;status.textContent=songs[0].src?'tap a song to preview or + to set your note.':'no preview available. tap to open spotify or + to save the link.';
+  const link=spotifyLink(term);
+  const known=[...locals,...(me.spotify?[me.spotify]:[]),...previews];
+  const key=localKey();
+  let songs;
+  if(link?.kind==='track'){
+    const found=previews.find(t=>t.spotifyId===link.id);
+    songs=found?[found]:await request('catalog',{term});
+  }else if(link){
+    const data=await request('spotify',link);
+    songs=(data.html?parseCollection(data.html,link):collectionRows(data,link)).map(t=>previews.find(p=>p.spotifyId===t.spotifyId)||t);
+  }else{
+    songs=await searchTracks(term,[...known,...openedTracks().values()]);
+  }
+  if(version!==searchVersion||key!==localKey())return;
+  if(link){
+    const opened=openedTracks();
+    for(const song of songs){
+      opened.set(song.spotifyId,song);
+      if(opened.size>2000)opened.delete(opened.keys().next().value);
     }
+  }
+  music(songs);
+  if(link&&songs.length){
+    status.hidden=false;
+    status.textContent=link.kind!=='track'?songs.length+' tracks from spotify · searchable this session':
+      songs[0].src?'tap a song to preview or + to set your note.':'no preview available. tap to open spotify or + to save the link.';
   }
  }catch(e){
   if(version!==searchVersion)return;

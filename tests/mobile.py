@@ -204,9 +204,12 @@ def check(page, url):
     expect(page.locator('.noteLine')).to_have_text('afternoon playlist')
     expect(page.locator('#featured .title')).to_contain_text('new person')
     page.click('[data-page=music]')
+    page.fill('#query','https://open.spotify.com/playlist/37i9dQZEVXbMDoHDwVN2tF?si=abc')
+    page.click('#catalog')
+    expect(page.locator('.row strong')).to_have_text('test song outside index')
     page.fill('#query','something just like this coldplay')
     page.click('#catalog')
-    page.locator('.row',has_text='something just like this').locator('.use').click()
+    page.locator('.row',has_text='something just like this').first.locator('.use').click()
     page.fill('#clipStart','2')
     page.click('#clipPicker .confirm')
     expect(page.locator('#featured .title')).to_contain_text('something just like this')
@@ -240,8 +243,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
                  '<meta property="og:type" content="music.song">'
                  '<meta property="og:audio" content="https://p.scdn.co/mp3-preview/abc">'
                  f'<meta property="og:url" content="https://open.spotify.com/track/{track_id}">')
+        collection='spotify/playlist/37i9dQZEVXbMDoHDwVN2tF'
+        entity=dict(uri=collection.replace('/',':'), trackList=[dict(uri='spotify:track:2FRnf9qhLbvw8fu4IBXx78',title='test song outside index',subtitle='test artist')])
+        html='<script id="__NEXT_DATA__">'+json.dumps(dict(props=dict(pageProps=dict(state=dict(data=dict(entity=entity))))))+'</script>'
         if ios:
             page.add_init_script('''window.webkit={messageHandlers:{music:{postMessage:async path=>{
+                if(path==="'''+collection+'''")return '''+json.dumps(html)+''';
                 if(path==="spotify/"+'''+json.dumps(track_id)+''')return '''+json.dumps(spotify)+''';
                 if(path!=="genius/"+'''+json.dumps(slug)+''')throw Error('wrong song');
                 return '''+json.dumps(fixture)+''';
@@ -250,6 +257,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
         else:
             origin = 'https://appassets.androidplatform.net/'
             page.route(origin + '**', lambda r: r.fulfill(path=Path(temp) / 'assets' / r.request.url[len(origin):]))
+            page.route(origin+collection,lambda r:r.fulfill(body=html,content_type='text/plain'))
             page.route(origin+'spotify/'+track_id,lambda r:r.fulfill(body=spotify,content_type='text/plain'))
             page.route(origin+'genius/**',lambda r:r.fulfill(status=404,body=''))
             page.route(origin+'genius/'+slug,lambda r:r.fulfill(body=fixture,content_type='text/plain'))

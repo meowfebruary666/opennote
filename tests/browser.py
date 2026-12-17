@@ -121,6 +121,21 @@ with sync_playwright() as pw:
    await resolveNote(p,[],async()=>{throw Error()});
    return p.spotify.spotifyId==='63OQupATfueTdZMWTxW03A'&&p.spotify.noteStart===0;
  }""")
+ p.fill('#query','love')
+ p.click('#catalog')
+ p.wait_for_selector('.moreSongs')
+ assert p.locator('.row').count()==24
+ p.click('.moreSongs')
+ assert p.locator('.row').count()>24
+ playlist='37i9dQZEVXbMDoHDwVN2tF'
+ p.route('**/music/api/spotify',lambda r:r.fulfill(json={'uri':'spotify:playlist:'+playlist,'trackList':[dict(uri='spotify:track:2FRnf9qhLbvw8fu4IBXx78',title='a missing record',subtitle='sample')]}))
+ p.fill('#query','spotify:playlist:'+playlist)
+ p.click('#catalog')
+ p.wait_for_selector('.row strong:text-is("a missing record")')
+ p.fill('#query','missing record')
+ p.click('#catalog')
+ p.wait_for_selector('.row strong:text-is("a missing record")')
+ p.unroute('**/music/api/spotify')
  p.fill('#query','afterglow')
  assert p.locator('.row').count()==0
  p.click('[data-page=home]')

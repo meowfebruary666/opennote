@@ -97,7 +97,7 @@ tap + beside a song or the waveform in the player to choose where a note starts.
 
 the lyrics menu’s original lyrics switch shows the provider’s text without the app’s preview masking. the recording and any omissions in the source stay unchanged.
 
-add up to 120 characters, a song or both. search by title, artist, album or genre in note. tap more on spotify to search the full catalog, then paste a spotify song link into note. tap play on spotify in the player to open the full track in spotify. spotify:track uris also work. tap the artwork to pause or resume, swipe sideways to change tracks and swipe down to close. on a keyboard, use space, arrow keys and escape.
+add up to 120 characters, a song or both. search by title, artist, album or genre in note. use show more to see later matches. tap more on spotify to search the full catalog, then paste a track, public album, playlist or artist link into note. spotify’s public player may only list part of a collection. the last 2,000 distinct tracks opened by link are searchable for this session. tap play on spotify in the player to open the full track in spotify. spotify:track uris also work. tap the artwork to pause or resume, swipe sideways to change tracks and swipe down to close. on a keyboard, use space, arrow keys and escape.
 
 opennote requests public track details from spotify. previews play in the app when available. tracks without a preview open in spotify. full subscription playback and playlists are unavailable in opennote.
 

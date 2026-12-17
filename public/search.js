@@ -20,7 +20,7 @@ export async function searchTracks(term,existing){
  const words=query.split(' ');
  const matches=[],seen=new Set();
  function add(song){
-   const key=normalize(song.title+' '+song.artist);
+   const key=song.spotifyId||song.id;
    if(seen.has(key))return;
    seen.add(key);
    matches.push(song);
@@ -41,7 +41,6 @@ export async function searchTracks(term,existing){
    hits.push({score,id,title,artist,album,genre});
  }
  for(const hit of hits.sort((a,b)=>b.score-a.score)){
-   if(matches.length>=24)break;
    add({spotifyId:hit.id,id:'spotify-'+hit.id,preview:true,pending:true,duration:30,
      title:hit.title.toLowerCase(),artist:hit.artist.toLowerCase(),album:hit.album.toLowerCase(),genre:hit.genre});
  }

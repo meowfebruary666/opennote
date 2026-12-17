@@ -251,8 +251,20 @@ async function api(req,env,route){
     return json({html:await remote('https://genius.com/'+p.path)});
   }
   if(route==='lyrics')return json({lyrics:await lyrics(p)});
-  fields(p,['id']);
+  fields(p,['id','kind']);
   check(typeof p.id==='string'&&/^[a-zA-Z0-9]{22}$/.test(p.id));
+  if(p.kind!==undefined&&p.kind!=='track'){
+    check(['album','artist','playlist'].includes(p.kind));
+    const page=await remote('https://open.spotify.com/embed/'+p.kind+'/'+p.id);
+    let entity;
+    try{
+      const data=page.match(/<script\b[^>]*\bid="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i)?.[1];
+      entity=JSON.parse(data).props.pageProps.state.data.entity;
+    }catch{}
+    check(entity?.uri==='spotify:'+p.kind+':'+p.id&&Array.isArray(entity.trackList),'this spotify collection is unavailable.',502);
+    const {uri,title,subtitle}=entity;
+    return json({uri,title,subtitle,trackList:entity.trackList.slice(0,1000).filter(Boolean).map(({uri,title,subtitle})=>({uri,title,subtitle}))});
+  }
   const html=await remote('https://open.spotify.com/track/'+p.id);
   return json({html:html.split(/<\/head>/i,1)[0].slice(0,200000)});
  }

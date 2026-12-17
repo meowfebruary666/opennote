@@ -1,5 +1,5 @@
 import {searchTracks} from './search.js';
-import {catalog,resolveNote,spotifyId,migratedId,searchSpotify,openSpotify} from './spotify.js';
+import {catalog,resolveNote,spotifyLink,collectionRows,parseCollection,migratedId,searchSpotify,openSpotify} from './spotify.js';
 import {mobileFriends} from './friends.js';
 import {activeLine,lyricText,originalLyrics,clipStart,setupPicker} from './player.js';
 import {syncWords} from './sync.js';
@@ -239,6 +239,12 @@ function editText(){
  if($('#removeTrack'))$('#removeTrack').onclick=()=>commit(box.value,true);
 }
 $('#writeText').onclick=$('#textPreview').onclick=editText;
+// Keep tracks opened via Spotify searchable for this session, isolated by profile.
+let openedFor,opened=new Map();
+function openedTracks(){
+ if(openedFor!==localKey()){opened.clear();openedFor=localKey()}
+ return opened;
+}
 function music(found=null){
  textPreview();
  searchVersion++;
@@ -255,7 +261,10 @@ function music(found=null){
  const matches=suggestions(me,available,genre=>{
    $('#query').value=genre;music();$('#catalog').click();
  });
- for(const t of matches){
+ let cursor=0;
+ function appendPage(){
+ const end=found?Math.min(matches.length,cursor+24):matches.length;
+ for(const t of matches.slice(cursor,end)){
   const row=document.createElement('div');row.className='row';
   const selected=sameTrack(note(),t);
   row.innerHTML='<button class="songInfo"><span class="art">'+icon('play')+'</span><span><strong>'+escapeHtml(t.title)+'</strong><small>'+escapeHtml(t.artist)+'</small></span></button><span class="length">'+duration(Math.round(t.duration))+'</span><button class="icon use '+(selected?'active':'')+'" aria-label="'+(selected?'edit note start':'choose note start')+'">'+icon(selected?'check':'plus')+'</button>'+(t.file?'<button class="edit text" aria-label="edit cover and font">edit</button><button class="icon remove" aria-label="remove local song">'+icon('trash')+'</button>':'');
@@ -297,6 +306,16 @@ function music(found=null){
   if(t.file)row.querySelector('.remove').onclick=()=>removeSong(t);
   area.append(row);thumbnail(row.querySelector('.art'),t);
  }
+ cursor=end;
+ if(cursor<matches.length){
+   const more=document.createElement('button');
+   more.className='text moreSongs';
+   more.textContent='show more · '+(matches.length-cursor)+' left';
+   more.onclick=()=>{more.remove();appendPage()};
+   area.append(more);
+ }
+ }
+ appendPage();
  if(!area.children.length)area.textContent=found?'no matches. try another title or paste a spotify track link.':'press search to find more songs.';
 }
 $('#fullCatalog').onclick=()=>searchSpotify($('#query').value);
@@ -311,17 +330,34 @@ $('#catalog').onclick=async()=>{
  $('#query').blur();
  $('#catalog').disabled=true;
  const status=$('#searchStatus');
- status.hidden=false;status.textContent='searching spotify…';
+ status.hidden=false;status.textContent='searching…';
  try{
-  const id=spotifyId(term);
-  const found=previews.find(t=>t.spotifyId===id);
-  const songs=id?(found?[found]:await request('catalog',{term})):
-    await searchTracks(term,[...locals,...(me.spotify?[me.spotify]:[]),...previews]);
-  if(version===searchVersion){
-    music(songs);
-    if(id&&songs.length){
-      status.hidden=false;status.textContent=songs[0].src?'tap a song to preview or + to set your note.':'no preview available. tap to open spotify or + to save the link.';
+  const link=spotifyLink(term);
+  const known=[...locals,...(me.spotify?[me.spotify]:[]),...previews];
+  const key=localKey();
+  let songs;
+  if(link?.kind==='track'){
+    const found=previews.find(t=>t.spotifyId===link.id);
+    songs=found?[found]:await request('catalog',{term});
+  }else if(link){
+    const data=await request('spotify',link);
+    songs=(data.html?parseCollection(data.html,link):collectionRows(data,link)).map(t=>previews.find(p=>p.spotifyId===t.spotifyId)||t);
+  }else{
+    songs=await searchTracks(term,[...known,...openedTracks().values()]);
+  }
+  if(version!==searchVersion||key!==localKey())return;
+  if(link){
+    const opened=openedTracks();
+    for(const song of songs){
+      opened.set(song.spotifyId,song);
+      if(opened.size>2000)opened.delete(opened.keys().next().value);
     }
+  }
+  music(songs);
+  if(link&&songs.length){
+    status.hidden=false;
+    status.textContent=link.kind!=='track'?songs.length+' tracks from spotify · searchable this session':
+      songs[0].src?'tap a song to preview or + to set your note.':'no preview available. tap to open spotify or + to save the link.';
   }
  }catch(e){
   if(version!==searchVersion)return;
@@ -859,10 +895,10 @@ for(const el of [dialog,legal])el.addEventListener('click',e=>{
 });
 const policies={
  terms:'<h2>terms of service</h2><p>effective december 14, 2026</p><h3>using opennote</h3><p>opennote is a music player for personal use. you can listen as a guest or create a profile. keep your login private and choose a username that does not impersonate someone else.</p><h3>music and notes</h3><p>guests see their own note on this device. signed-in listeners see their own note and one row per accepted friend. spotify notes use available previews. open the spotify link in the lyrics menu to hear the full song if available. only use audio and lyrics you have permission to use. you keep your rights to your own files.</p><h3>sharing</h3><p>if you turn sharing on, accepted friends can see your selected song and note text. when you request or accept a friendship, both of you see each other’s username, chosen display name and avatar. use a nickname, not contact details. don’t harass others or disrupt the service. turn sharing off at any time in profile.</p><h3>availability</h3><p>this is a preview. service and stored data may change or become unavailable. keep copies of your own music. you can stop using opennote or delete your account in profile.</p>',
- privacy:'<h2>privacy policy</h2><p>effective december 14, 2026</p><h3>your account</h3><p>custom photos and font choices stay on this device.</p><p>opennote stores your username, optional display name, friend requests, friendships, salted password hash, selected avatar, catalog song, note text and preferences on this server. an essential session cookie expires after seven days. login attempts are counted by username and network address in three-minute windows. old counters are cleared on the next login attempt.</p><h3>email</h3><p>updates are off by default. an email address is stored only if you opt in. turning updates off and saving removes it. this preview has no outgoing mail service.</p><h3>music on your device</h3><p>imported songs, cover images and lyrics stay in this browser’s local storage and are never uploaded by opennote. they may be accessible to others with access to your device. guest imports, note text, avatar and selected guest song id are shared by guests on this browser. signed-in spotify notes store the track id and preview start with your account. remove them in the note tab or clear site data.</p><h3>visibility and retention</h3><p>account notes are private unless you enable sharing. friend requests share your username, display name and avatar with the other person. sharing your note makes its text and song visible to accepted friends only. removing a friend ends that access. opennote uses no advertising or analytics trackers. album art and previews load from spotify, which receives your network address. in-app search runs locally. opening a search in spotify sends your search terms to spotify. selected track ids go through opennote to spotify. opennote temporarily caches public song information to verify selections. no files are sent. opennote requests lyrics from lrclib for previews using recording ids or song details. if that fails, genius receives the artist and title. for imports, online searches run when you enable them or tap find lyrics. timing adjustments for previews are saved in this browser. hosting infrastructure may process connection data. deleting an account removes its profile and sessions on this server and its imports on this browser. clear site data on any other device separately.</p>'
+ privacy:'<h2>privacy policy</h2><p>effective december 14, 2026</p><h3>your account</h3><p>custom photos and font choices stay on this device.</p><p>opennote stores your username, optional display name, friend requests, friendships, salted password hash, selected avatar, catalog song, note text and preferences on this server. an essential session cookie expires after seven days. login attempts are counted by username and network address in three-minute windows. old counters are cleared on the next login attempt.</p><h3>email</h3><p>updates are off by default. an email address is stored only if you opt in. turning updates off and saving removes it. this preview has no outgoing mail service.</p><h3>music on your device</h3><p>imported songs, cover images and lyrics stay in this browser’s local storage and are never uploaded by opennote. they may be accessible to others with access to your device. guest imports, note text, avatar and selected guest song id are shared by guests on this browser. signed-in spotify notes store the track id and preview start with your account. remove them in the note tab or clear site data.</p><h3>visibility and retention</h3><p>account notes are private unless you enable sharing. friend requests share your username, display name and avatar with the other person. sharing your note makes its text and song visible to accepted friends only. removing a friend ends that access. opennote uses no advertising or analytics trackers. album art and previews load from spotify, which receives your network address. in-app search runs locally. opening a search in spotify sends your search terms to spotify. track and collection ids go through opennote to spotify. opennote temporarily caches public song information to verify selections. no files are sent. opennote requests lyrics from lrclib for previews using recording ids or song details. if that fails, genius receives the artist and title. for imports, online searches run when you enable them or tap find lyrics. timing adjustments for previews are saved in this browser. hosting infrastructure may process connection data. deleting an account removes its profile and sessions on this server and its imports on this browser. clear site data on any other device separately.</p>'
 };
 if(standalone){
- policies.privacy='<h2>privacy policy</h2><p>notes, profile photos, lyric timing and imported files are stored on this device. other people using the same app on this device can see them. remove them in note or clear app data. spotify receives your network address, searches you open in spotify, track ids, and requests for artwork and previews. lrclib receives song details for lyrics. if no lyrics are found, genius receives the artist and title. both services receive your network address. optional lookups send song details, never your files or note text. usernames stay on the device. your device stays signed in until you log out. a password protects the profile, photo and note when signed out. imported audio is stored separately without password encryption. there is no cloud backup or password recovery for device accounts. deleting an account removes its profile and local library. guest data is separate.</p>';
+ policies.privacy='<h2>privacy policy</h2><p>notes, profile photos, lyric timing and imported files are stored on this device. other people using the same app on this device can see them. remove them in note or clear app data. spotify receives your network address, searches you open in spotify, track and collection ids, and requests for artwork and previews. lrclib receives song details for lyrics. if no lyrics are found, genius receives the artist and title. both services receive your network address. optional lookups send song details, never your files or note text. usernames stay on the device. your device stays signed in until you log out. a password protects the profile, photo and note when signed out. imported audio is stored separately without password encryption. there is no cloud backup or password recovery for device accounts. deleting an account removes its profile and local library. guest data is separate.</p>';
  policies.privacy+='<h3>friends</h3><p>invites contain your username, a public verification key and any note you opt to include. invites are signed, not encrypted. send them privately. removing a friend deletes their saved snapshot here. it cannot recall copies already shared.</p>';
  policies.terms='<h2>terms of service</h2><p>opennote is a personal music player. use files you have permission to use. songs from spotify play as short previews. availability can change. keep your own backup of music and notes.</p>';
 }

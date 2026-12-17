@@ -35,7 +35,9 @@ window.opennoteMobile=async(path,data)=>{
  }
  if(path==='spotify'){
    if(!/^[a-zA-Z0-9]{22}$/.test(data.id))throw Error('invalid spotify track.');
-   const page='spotify/'+data.id,ios=window.webkit?.messageHandlers?.music;
+   const kind=data.kind||'track';
+   if(!['track','album','artist','playlist'].includes(kind))throw Error('invalid spotify link.');
+   const page='spotify/'+(kind==='track'?'':kind+'/')+data.id,ios=window.webkit?.messageHandlers?.music;
    if(ios)return {html:await ios.postMessage(page)};
    const res=await fetch(page,{credentials:'omit'});
    if(!res.ok)throw Error('spotify is unavailable. check your connection.');
