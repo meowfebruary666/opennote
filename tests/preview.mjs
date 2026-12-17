@@ -68,3 +68,25 @@ for(const [id,asset] of [[1669073758,'11031544390201759487'],[1790783621,'174088
  for(const t of [0,11.5,24.5])assert.ok(!visible.some(l=>l.time<=t&&l.end>t));
 }
 console.log('preview positioning, invalid and ambiguous cuts, silence and both chewing glass clips passed');
+
+import {recording} from '../public/recordings.js';
+import {matchCut} from '../public/alignment.js';
+const bloodhail={...track,title:'bloodhail',artist:'have a nice life',album:'deathconsciousness',
+ appleId:913726110,id:'apple-913726110',fullDuration:338,
+ src:'https://audio-ssl.itunes.apple.com/itunes-assets/a/mzaf_5139944840910240395.plus.aac.p.m4a'};
+assert.equal(previewPosition(header(1012),338),null);
+assert.equal(recording({...bloodhail,src:track.src}),null);
+const blood=await fetchCaption(bloodhail,async(path,q)=>{
+ assert.equal(q.recording,450247);
+ return {lyrics:{id:450247,timed:true,text:'[00:51.19]first cue\n[00:54.67]next cue\n[05:05.00]later section'}};
+});
+assert.equal(blood.offset,45);
+assert.deepEqual(timedLines(blood.lines,blood.offset,30).map(l=>l.time),[6.19,9.67]);
+const lines=[{time:51,text:'quiet'},{time:55,text:'night falls'}];
+const words=[[6,7,' quiet',.9],[10,11,' night',.9],[11.3,12,' falls',.9]];
+assert.equal(matchCut(lines,[45,301],words).offset,45);
+assert.equal(matchCut(lines,[45,301],words.slice(0,2)),null);
+const reprise=lines.map(l=>({...l,time:l.time+256}));
+assert.equal(matchCut([...lines,...reprise],[45,301],words),null);
+assert.equal(matchCut(reprise,[45,301],words).offset,301);
+console.log('bloodhail, alternate cuts and ambiguous chorus checks passed');

@@ -1,6 +1,8 @@
 // Confirmed starts in seconds on the LRCLIB recording. Check the actual Apple
 // asset as well as the store id because Apple can replace a preview in place.
 const previews={
+ // Bloodhail's edit list also fits 301s. The vocals match the 45s cut.
+ 913726110:[450247,45,'5139944840910240395'],
  1669073758:[27195181,7,'11031544390201759487'],
  1790783621:[27195181,7,'17408886322216425588'],
  1097861836:[7077341,30.18,'5277404092043261430'],

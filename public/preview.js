@@ -2,7 +2,7 @@
 // whole-second cut, the edit list skips (start * sampleRate) % 1024 samples.
 // This repeats after 256 s at 44.1 kHz. Never treat a generic MP4 edit as an
 // absolute song timestamp, or choose between two plausible cuts.
-export function previewPosition(buffer,fullDuration){
+function cuts(buffer,fullDuration){
  const view=new DataView(buffer);
  function find(parent,type,min=0){
    if(!parent)return null;
@@ -31,9 +31,16 @@ export function previewPosition(buffer,fullDuration){
  const last=fullDuration-29;
  for(let t=1;t<=Math.min(last,255);t++){
    if(t*44100%1024!==skip)continue;
-   return t+256<=last?null:t;
+   const starts=[];
+   for(let start=t;start<=last&&starts.length<340;start+=256)starts.push(start);
+   return starts;
  }
  return null;
+}
+
+export function previewPosition(buffer,fullDuration){
+ const starts=cuts(buffer,fullDuration);
+ return starts?.length===1?starts[0]:null;
 }
 
 const positions=new Map();
@@ -46,7 +53,7 @@ export async function inspectPreview(track,signal){
  if(positions.has(key))return positions.get(key);
  const response=await fetch(url,{headers:{Range:'bytes=0-32767'},signal,credentials:'omit',redirect:'error'});
  if(!response.ok||Number(response.headers.get('content-length'))>4e6)return null;
- const start=previewPosition(await response.arrayBuffer(),track.fullDuration);
+ const start=cuts(await response.arrayBuffer(),track.fullDuration);
  if(positions.size>=80)positions.delete(positions.keys().next().value);
  positions.set(key,start);
  return start;

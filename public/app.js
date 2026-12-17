@@ -445,6 +445,7 @@ async function matchAudio(track,version){
 }
 async function loadLyrics(track,version){
  lyricState='finding lyrics…';
+ textMode();
  try{
   const result=await fetchCaption(track,request);
   if(current!==track||version!==playId)return;
@@ -491,8 +492,8 @@ function textMode(){
  $('#dateline').hidden=words;
  player.classList.toggle('artMode',!words);
  const hint=$('#syncStatus');
- hint.hidden=!caption||caption.offset!=null&&caption.source!=='audio';
- hint.textContent=listening?'matching lyrics…':
+ hint.hidden=!caption?!lyricState:caption.offset!=null&&caption.source!=='audio';
+ hint.textContent=!caption?lyricState:listening?'matching lyrics…':
    caption?.source==='audio'&&caption.lines.length?'auto-transcribed':
    caption?.fragments&&caption.offset==null?'partial lyrics':
    audio.paused&&!audio.currentTime&&!caption?.checked?'play to match lyrics':
@@ -725,7 +726,7 @@ function tick(){
    lastLine=n;
    const box=$('#lyrics h2');box.replaceChildren();
    const original=originalLyrics(localKey());
-   const phrase=lyricText(lines[n]?.text,original,current)||current.title;
+   const phrase=lyricText(lines[n]?.text,original,current)||(lines.length?'•••':current.title);
    box.classList.toggle("longTitle",!lines.length&&phrase.length>38);
    box.classList.toggle('dense',phrase.length>44);
    const stamps=lines[n]?.words;
@@ -745,7 +746,7 @@ function tick(){
      if(i+1<words.length&&space)box.append(' ');
    });
    const follow=$('#lyrics p');
-   const next=n>=0&&(!lines[n].end||lines[n+1]?.time-lines[n].end<1)?lines[n+1]?.text:null;
+   const next=n<0?lines.find(line=>line.time>t)?.text:(!lines[n].end||lines[n+1]?.time-lines[n].end<1)?lines[n+1]?.text:null;
    follow.textContent=next&&next!==phrase?lyricText(next,original,current):'';
    if(!reduced.matches && follow.textContent)follow.animate([{opacity:0,transform:'translateY(12px)'},{opacity:.66,transform:'none'}],{duration:600});
  }

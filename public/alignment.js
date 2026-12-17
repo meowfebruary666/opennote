@@ -96,6 +96,31 @@ export function matchPreview(lines,timed,tokens){
  return cues.length>=2?{cues,anchors}:null;
 }
 
+// A long Apple recording can have several cuts with identical sample trims.
+// Require independent, ordered vocal evidence and reject repeated choruses.
+export function matchCut(lines,starts,tokens){
+ if(!starts||starts.length<2||starts.length>12||!tokens?.length||tokens.length>600)return null;
+ const heard=heardWords(tokens).filter(w=>w.confidence>=.7&&w.key.length>=3);
+ if(heard.length<3)return null;
+ const script=scriptWords(lines,true);
+ const results=starts.map(offset=>{
+   let last=-1;
+   const keys=new Set(),rows=new Set();
+   for(const word of script){
+     const t=word.at-offset;
+     if(t< -1.5||t>31.5||keys.has(word.key))continue;
+     const i=heard.findIndex((w,i)=>i>last&&w.key===word.key&&Math.abs(w.at-t)<1.5);
+     if(i<0)continue;
+     last=i;
+     keys.add(word.key);
+     rows.add(word.index);
+   }
+   return {offset,count:keys.size,rows:rows.size};
+ }).sort((a,b)=>b.count-a.count);
+ const [best,other]=results;
+ return best.count>=3&&best.rows>=2&&best.count>=other.count+2?{offset:best.offset,anchors:[]}:null;
+}
+
 // When a full song cannot be placed, keep only short, well-supported phrases
 // from this clip. Never extrapolate between phrases or through an instrumental.
 export function transcribedLines(tokens,reference=[]){

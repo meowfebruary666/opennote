@@ -2,7 +2,7 @@ import {inspectPreview} from './preview.js';
 import {lookup,songInfo} from './lookup.js';
 import {lyrics} from './tracks.js';
 import {recording,wordTimes,separateVocals,measuredLines} from './recordings.js';
-import {matchPreview,transcribedLines} from './alignment.js';
+import {matchPreview,transcribedLines,matchCut} from './alignment.js';
 
 const cache=new Map();
 export function timedLines(lines,offset,duration){
@@ -119,16 +119,18 @@ export async function fetchCaption(track,request){
    for(const line of lines)line.time=line.fraction*track.duration;
  }
  const known=clip&&(clip[0]===result.id||measured)?clip[1]:null;
- const marker=track.preview?(timed?track.previewStart??known??await detected:null):0;
+ const starts=timed?await detected:null;
+ const marker=track.preview?(timed?track.previewStart??known??(starts?.length===1?starts[0]:null):null):0;
  const offset=Number.isFinite(marker)&&marker>=0&&timedLines(lines,marker,track.duration).length?marker:null;
- return restoreTiming(track,{lines,offset,id:result.id,timed,partial,approximate:!timed||offset==null,source:result.source,url:result.url});
+ return restoreTiming(track,{lines,offset,starts,id:result.id,timed,partial,approximate:!timed||offset==null,source:result.source,url:result.url});
 }
 export function audioCaption(){
  return {source:'audio',id:'audio',lines:[],timed:true,offset:null,initial:0,approximate:true,originalApproximate:true};
 }
 export function alignPreview(track,caption,tokens){
  if(!track.preview||caption.offset!=null)return false;
- const match=matchPreview(caption.lines,caption.timed,tokens);
+ const match=matchPreview(caption.lines,caption.timed,tokens)||
+   matchCut(caption.lines,caption.starts,tokens);
  if(!match){
    const fragments=transcribedLines(tokens,caption.lines);
    if(!fragments.length)return false;
