@@ -74,7 +74,8 @@ async function resolveApple(appleId,previews){
 export async function resolveNote(profile,previews){
  const id=profile?.apple?.appleId;
  if(id){
-   profile.apple=await resolveApple(id,previews);
+   const song=await resolveApple(id,previews);
+   profile.apple=song?{...song,noteStart:profile.apple.noteStart||0}:null;
    if(!profile.apple)profile.unavailableId=id;
  }
 }

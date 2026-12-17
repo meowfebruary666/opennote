@@ -169,3 +169,8 @@ const friend=(await call('c','notes'))[0];
 assert.equal(friend.badges[0].label,'early bird');
 assert.ok(!('genres' in friend)&&!('role' in friend));
 console.log('badge and taste visibility passed');
+const selectionRevision=(await call('b','me')).me.revision;
+await call('b','settings',{revision:selectionRevision,appleId:1234,noteStart:30},400);
+await call('b','settings',{revision:selectionRevision,appleId:1234,noteStart:7.5,sharing:true});
+assert.equal((await call('c','notes'))[0].apple.noteStart,7.5);
+assert.equal((await call('b','me')).me.apple.noteStart,7.5);

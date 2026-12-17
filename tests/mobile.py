@@ -78,6 +78,13 @@ def check(page, url):
     assert cover.evaluate('el => el.naturalWidth') > 0
     assert cover.get_attribute('src').endswith('covers/currents.jpg')
     expect(page.locator('#syncStatus')).to_be_visible()
+    page.click('#use')
+    expect(page.locator('#clipStart')).to_be_visible()
+    for control in ['#syncStatus','#use','#wordsButton']:
+        expect(page.locator(control)).to_be_hidden()
+    page.click('#clipPicker .cancel')
+    for control in ['#syncStatus','#use','#wordsButton']:
+        expect(page.locator(control)).to_be_visible()
     expect(page.locator('#lyrics h2')).to_have_text('new person, same old mistakes')
     page.click('#wordsButton')
     expect(page.locator('#syncHint')).to_contain_text('tap the line you hear')
@@ -121,6 +128,8 @@ def check(page, url):
     expect(page.locator('.noteLine')).to_have_text('afternoon playlist')
     page.click('#addNote')
     page.locator('.row', has_text='new person').locator('.use').click()
+    page.fill('#clipStart','3.5')
+    page.click('#clipPicker .confirm')
     expect(page.locator('#featured .title')).to_contain_text('new person')
     page.click('[data-page=profile]')
     expect(page.locator('.badge-member')).to_be_visible()

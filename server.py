@@ -93,6 +93,7 @@ class Preferences(BaseModel):
     model_config = ConfigDict(extra='forbid',strict=True)
     avatar: int = Field(ge=0,le=5)
     song: int = Field(ge=0,le=5)
+    noteStart: float = Field(default=0,ge=0,lt=30)
     appleId: int | None = Field(default=None, ge=1, lt=10**12)
     noteText: str | None = Field(default=None, max_length=120)
     genres: str | None = Field(default=None,max_length=120)
@@ -110,6 +111,7 @@ class Credentials(BaseModel):
     signup: bool
     avatar: int = Field(ge=0,le=5)
     song: int = Field(ge=0,le=5)
+    noteStart: float = Field(default=0,ge=0,lt=30)
     appleId: int | None = Field(default=None, ge=1, lt=10**12)
     noteText: str | None = Field(default=None, max_length=120)
     accepted: bool = False
@@ -123,13 +125,13 @@ def token(req):
 def user(db, req):
     return db.execute('SELECT p.* FROM profiles p JOIN sessions s ON p.id=s.uid WHERE s.token=? AND s.expires>?',(token(req),time.time())).fetchone()
 
-def apple_note(song_id, previous=None):
+def apple_note(song_id, start, previous=None):
     if song_id is None:
         return None
     if previous and json.loads(previous)['appleId'] == song_id:
-        return previous
+        return json.dumps({**json.loads(previous),"noteStart":start})
     # The client is only allowed to choose an ID. Resolve all URLs server-side.
-    return json.dumps(lookup(song_id), separators=(',', ':'))
+    return json.dumps({**lookup(song_id),"noteStart":start}, separators=(',', ':'))
 
 
 def note_text(value):
@@ -241,7 +243,7 @@ def auth(req:Request, credentials:Credentials):
         with hash_slots:
             check=hashlib.scrypt(pwd.encode(),salt=salt,n=32768,r=8,p=2,maxmem=67108864)
         if credentials.signup:
-            apple = apple_note(credentials.appleId)
+            apple = apple_note(credentials.appleId,credentials.noteStart)
             try:
                 db.execute('INSERT INTO profiles (name,salt,verifier,avatar,song,apple,note_text,display,genres) VALUES(?,?,?,?,?,?,?,?,?)',
                            (name,salt,check,credentials.avatar,credentials.song,apple,note_text(credentials.noteText),display_name(credentials.display),music_genres(credentials.genres)))
@@ -266,7 +268,7 @@ def settings(req:Request,p:Preferences):
     with closing(connect()) as db, db:
         row=user(db,req)
         if not row: raise HTTPException(401,'please log in again.')
-        apple = apple_note(p.appleId, row['apple'])
+        apple = apple_note(p.appleId, p.noteStart, row['apple'])
         text = row['note_text'] if p.noteText is None else note_text(p.noteText)
         db.execute('UPDATE profiles SET avatar=?,song=?,apple=?,note_text=?,email=?,updates=?,sharing=?,display=?,genres=? WHERE id=?',
                    (p.avatar,p.song,apple,text,p.email if p.updates else None,p.updates,p.sharing,display,row['genres'] if p.genres is None else music_genres(p.genres),row['id']))

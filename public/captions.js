@@ -101,13 +101,7 @@ export async function fetchCaption(track,request){
    inspectPreview(track,AbortSignal.timeout(4500)).catch(()=>null):null;
  const result=await cache.get(key);
  if(!result)return null;
- let text=result.text;
- let words=result.words;
- // The store preview uses the clean version of this recording.
- if(track.id==='apple-1442846038'){
-   const clean=s=>s?.replace(/\b(ass|shit|fuck|nigg[ae]r?s?)\b/gi,'•••');
-   text=clean(text);words=clean(words);
- }
+ const {text,words}=result;
  let lines=lyrics(text,true);
  if(!lines.length)return null;
  const measured=measuredLines(clip,result.id,lines);

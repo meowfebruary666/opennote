@@ -69,3 +69,15 @@ assert.equal(styleFor({...profile,library:'two'})[0],'rock');
 clearStyle(profile);
 assert.equal(styleFor(profile)[0],'rock');
 console.log('automatic framing, genre ranking, listening and isolation passed');
+
+const {activeLine,clipStart,lyricText}=await import('../public/player.js');
+const lines=[{time:1,end:2},{time:2.3,end:3},{time:6,end:7}];
+assert.equal(activeLine(lines,.8,10),-1);
+assert.equal(activeLine(lines,2.1,10),0);
+assert.equal(activeLine(lines,2.3,10),1);
+assert.equal(activeLine(lines,4,10),-1);
+assert.equal(activeLine(lines,7,10),-1);
+assert.equal(clipStart({duration:30,noteStart:12.3}),12.3);
+assert.equal(clipStart({duration:30,noteStart:32}),0);
+assert.equal(lyricText('ass',true,albums[0]),'ass');
+assert.equal(lyricText('ass',false,albums[0]),'•••');

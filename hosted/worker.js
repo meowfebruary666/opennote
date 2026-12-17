@@ -89,10 +89,11 @@ async function remote(url){
  }catch{throw json({detail:'the music service is unavailable.'},502)}
  finally{clearTimeout(timer)}
 }
-function selection(n){
+function selection(n,start=0){
+ check(Number.isFinite(start)&&start>=0&&start<30);
  if(n==null)return null;
  check(id(n));
- return JSON.stringify({appleId:n});
+ return JSON.stringify({appleId:n,noteStart:start});
 }
 async function lyrics(q){
  let path;
@@ -263,13 +264,13 @@ async function api(req,env,route){
  check(uid,'sign in to continue.',401);
  const me=await profile();
  if(route==='auth'){
-  fields(p,['genres','name','accepted','avatar','appleId','noteText','display']);
+  fields(p,['genres','name','accepted','avatar','appleId','noteStart','noteText','display']);
   check(!me&&p.accepted===true&&username(p.name),'choose a username and accept the terms.');
   check(matchAvatar(p.avatar));
   check(p.name!=='siberia'||owner,'that username is reserved.',403);
   const role=owner&&p.name==='siberia'?'owner':'member';
   const result=await sql('INSERT OR IGNORE INTO profiles(uid,name,avatar,library,apple,note_text,display,genres,role) VALUES (?,?,?,?,?,?,?,?,?)',
-    uid,p.name,p.avatar,crypto.randomUUID(),selection(p.appleId),noteText(p.noteText??''),displayName(p.display??''),genres(p.genres),role).run();
+    uid,p.name,p.avatar,crypto.randomUUID(),selection(p.appleId,p.noteStart),noteText(p.noteText??''),displayName(p.display??''),genres(p.genres),role).run();
   check(result.meta.changes,'that name is taken.',409);
   return json(view(await profile()));
  }
@@ -281,7 +282,7 @@ async function api(req,env,route){
  if(route==='notes')return json(await friends());
  if(route==='badges')return badgeAction(sql,me,p);
  if(route==='settings'){
-  fields(p,['genres','avatar','display','appleId','noteText','sharing','updates','email','revision']);
+  fields(p,['genres','avatar','display','appleId','noteStart','noteText','sharing','updates','email','revision']);
   check(p.revision===me.revision,stale,409);
   if('avatar' in p)check(matchAvatar(p.avatar));
   if('sharing' in p)check(typeof p.sharing==='boolean');
@@ -292,7 +293,7 @@ async function api(req,env,route){
   }
   const result=await sql(`UPDATE profiles SET genres=?,avatar=?,display=?,apple=?,note_text=?,sharing=?,updates=?,email=?,revision=revision+1
     WHERE uid=? AND library=? AND revision=?`,
-    'genres' in p?genres(p.genres):me.genres,p.avatar??me.avatar,p.display??me.display,'appleId' in p?selection(p.appleId):me.apple,
+    'genres' in p?genres(p.genres):me.genres,p.avatar??me.avatar,p.display??me.display,'appleId' in p?selection(p.appleId,p.noteStart):me.apple,
     'noteText' in p?noteText(p.noteText):me.note_text,Number(p.sharing??me.sharing),Number(p.updates??me.updates),
     'updates' in p?(p.updates?p.email:null):me.email,uid,me.library,me.revision).run();
   check(result.meta.changes,stale,409);

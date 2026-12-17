@@ -89,6 +89,10 @@ in the online player, go to profile, enter your address under verify email and t
 
 ## music and notes
 
+tap + beside a song or the waveform in the player to choose where a note starts. drag the slider, tap listen and save note. apple previews are limited to the available clip. imported tracks use the full file. add friend opens the online friends page on mobile. both people need access to the site.
+
+the lyrics menu’s original lyrics switch shows the provider’s text without the app’s preview masking. the recording and any omissions in the source stay unchanged.
+
 add up to 120 characters, a song or both. search by title, artist or album, or paste an apple music link. tap the artwork to pause or resume, swipe sideways to change tracks and swipe down to close. on a keyboard, use space, arrow keys and escape.
 
 catalog playback uses short previews from apple’s us store. the local server accepts an optional `APPLE_MUSIC_DEVELOPER_TOKEN` and falls back to public itunes search. keep the token on the server. personal playlists and subscription playback are unavailable.

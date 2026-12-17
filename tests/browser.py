@@ -116,6 +116,8 @@ with sync_playwright() as pw:
  p.wait_for_selector('#textPreview')
  p.fill('#query','all i need')
  p.click('.use')
+ p.fill('#clipStart','2.5')
+ p.click('#clipPicker .confirm')
  p.wait_for_selector('#home:not([hidden])')
  assert p.inner_text('#featured .title')=='all i need'
  p.click('[data-page=profile]')
@@ -139,7 +141,7 @@ with sync_playwright() as pw:
  other=browser()
  join(other,'bea'+secrets.token_hex(3))
  assert other.locator('.note').count()==0 and other.is_visible('#addNote')
- other.click('[data-page=profile]')
+ other.click('.addFriend')
  other.fill('#friend',name)
  other.click('.invite button')
  other.wait_for_selector('.connection')
@@ -200,6 +202,8 @@ with sync_playwright() as pw:
  p.evaluate('document.querySelector("audio").currentTime=4')
  p.wait_for_function('()=>document.querySelector("#lyrics h2").innerText.trim()==="second line"')
  p.click('#use')
+ p.fill('#clipStart','1.5')
+ p.click('#clipPicker .confirm')
  # The player closes after the account and IndexedDB writes finish.
  p.wait_for_selector('#home:not([hidden])')
  assert p.inner_text('#featured .title')=='<b>my song</b>'
@@ -207,6 +211,7 @@ with sync_playwright() as pw:
  p.wait_for_selector('#session .pill',state='detached')
  assert p.inner_text('#featured .title')=='<b>my song</b>'
  p.click('#featured')
+ p.wait_for_function('()=>document.querySelector("audio").currentTime>=1.5')
  p.wait_for_function('()=>document.querySelector("#world").naturalWidth>0')
  def fills_screen(page):
   page.wait_for_function("""()=>{

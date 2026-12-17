@@ -1,3 +1,4 @@
+import {activeLine,lyricText,originalLyrics,clipStart,setupPicker} from './player.js';
 import {syncWords} from './sync.js';
 import {verificationForm} from './verification.js';
 import {welcome,enter,firstVisit,genres,genreField,observe,clearStyle,styleEditor,suggestions} from './taste.js';
@@ -95,6 +96,16 @@ function showPage(page){
 }
 all('[data-page]').forEach(el=>el.onclick=()=>showPage(el.dataset.page));
 let authenticated=false,mailReady=false,ownerInvite=false;
+function friendLink(){
+ if(!signed||!new URLSearchParams(location.search).has('friends'))return;
+ history.replaceState(null,'',location.pathname);
+ openFriends();
+}
+function openFriends(){
+ showPage('profile');
+ const friend=$('#friend');
+ if(friend){friend.scrollIntoView({block:'center'});friend.focus({preventScroll:true})}
+}
 function renderSession(){
  const session=$('#session');
  session.replaceChildren();
@@ -106,6 +117,12 @@ function renderSession(){
      const link=document.createElement('a');link.className='pill';link.style.textDecoration='none';link.textContent='sign in with chatgpt';
      link.href='/signin-with-chatgpt?return_to=/music/';link.target='_top';session.append(link);
    }
+ }
+ if(signed){
+   const add=document.createElement('button');
+   add.className='addFriend';add.innerHTML=icon('plus')+'add friend';
+   add.onclick=openFriends;
+   $('#session').append(add);
  }
  $('#badge').hidden=!signed||!others.some(u=>u.status==='received');
 }
@@ -248,7 +265,7 @@ function music(found=null){
  for(const t of matches){
   const row=document.createElement('div');row.className='row';
   const selected=sameTrack(note(),t);
-  row.innerHTML='<button class="songInfo"><span class="art">'+icon('play')+'</span><span><strong>'+escapeHtml(t.title)+'</strong><small>'+escapeHtml(t.artist)+'</small></span></button><span class="length">'+duration(Math.round(t.duration))+'</span><button class="icon use '+(selected?'active':'')+'" aria-label="'+(selected?'current note':'set as my note')+'">'+icon(selected?'check':'plus')+'</button>'+(t.file?'<button class="edit text" aria-label="edit cover and font">edit</button><button class="icon remove" aria-label="remove local song">'+icon('trash')+'</button>':'');
+  row.innerHTML='<button class="songInfo"><span class="art">'+icon('play')+'</span><span><strong>'+escapeHtml(t.title)+'</strong><small>'+escapeHtml(t.artist)+'</small></span></button><span class="length">'+duration(Math.round(t.duration))+'</span><button class="icon use '+(selected?'active':'')+'" aria-label="'+(selected?'edit note start':'choose note start')+'">'+icon(selected?'check':'plus')+'</button>'+(t.file?'<button class="edit text" aria-label="edit cover and font">edit</button><button class="icon remove" aria-label="remove local song">'+icon('trash')+'</button>':'');
   row.firstChild.onclick=()=>{
     if(t.preview){
       const results=matches.filter(item=>item.preview);
@@ -259,7 +276,10 @@ function music(found=null){
   if(t.preview){
     row.querySelector('small').textContent=t.artist+' · '+t.album+' · apple music preview';
   }
-  row.querySelector('.use').onclick=()=>selected?showPage('home'):choose(t);
+  row.querySelector('.use').onclick=()=>{
+    play(selected?note():t);
+    $('#use').click();
+  };
   if(t.file)row.querySelector('.edit').onclick=()=>editSong(t);
   if(t.file)row.querySelector('.remove').onclick=()=>removeSong(t);
   area.append(row);thumbnail(row.querySelector('.art'),t);
@@ -304,7 +324,7 @@ async function restoreGuestNote(){
      const id=Number(value.slice(6));
      const song=previews.find(t=>t.appleId===id)||
        (await request('catalog',{term:'https://music.apple.com/us/song/'+id}))[0];
-     if(me===profile&&song)profile.apple=song;
+     if(me===profile&&song)profile.apple={...song,noteStart:Number(localStorage.getItem('opennote-guest-start'))||0};
    }else if(/^[0-5]$/.test(value))localStorage.removeItem('opennote-guest-note');
  }catch{toast('couldn’t load your saved guest note.')}
 }
@@ -314,6 +334,7 @@ async function save(changes){
    const patch={...changes,revision:me.revision};
    if('apple' in patch){
      patch.appleId=patch.apple?.appleId??null;
+     patch.noteStart=patch.apple?clipStart(patch.apple):0;
      delete patch.apple;
    }
    me={...await request('settings',patch),photo:me.photo};
@@ -322,6 +343,7 @@ async function save(changes){
    if('noteText' in changes)localStorage.setItem('opennote-guest-text',changes.noteText);
    if('avatar' in changes)localStorage.setItem('opennote-guest-avatar',String(avatar));
    if('apple' in changes){
+     localStorage.setItem('opennote-guest-start',String(apple?clipStart(apple):0));
      if(apple)localStorage.setItem('opennote-guest-note','apple-'+apple.appleId);
      else localStorage.removeItem('opennote-guest-note');
    }
@@ -330,18 +352,18 @@ async function save(changes){
  renderSession();
 }
 let choosing=false;
-async function choose(track){
+async function choose(track,noteStart=0){
  if(choosing)return;
  choosing=true;
  try{
-   if(track.preview)await save({apple:track});
+   if(track.preview)await save({apple:{...track,noteStart}});
    else if(me.sharing)await save({sharing:false});
    if(track.file || localNote!==null){
-     const rows=locals.map(t=>({...t,selected:t===track}));
+     const rows=locals.map(t=>({...t,selected:t===track,noteStart:t===track?noteStart:0}));
      await library('save',localKey(),rows);
    }
    localNote=track.file?track.id:null;
-   locals.forEach(t=>t.selected=t===track);
+   locals.forEach(t=>{t.selected=t===track;t.noteStart=t.selected?noteStart:0});
    if(!player.hidden)closePlayer();
    showPage('home');toast(track.file?'note saved on this device':'your note is updated');
  }catch(e){toast(e.message)}
@@ -514,8 +536,10 @@ function deviceInfo(track){
   });
  }catch{}
 }
+const picker=setupPicker(audio,$('#use'),startAudio);
 let stopTracking;
 function play(track,autoplay=true){
+ picker.hide();
  stopListening();
  const entering=player.hidden;
  if(entering){
@@ -532,16 +556,13 @@ function play(track,autoplay=true){
  mediaUrl=track.file?URL.createObjectURL(track.file):null;
  stopTracking?.();
  audio.src=mediaUrl||track.src;
+ if(clipStart(track))audio.currentTime=clipStart(track);
  stopTracking=observe(audio,track,me);
- const selected=sameTrack(track,note());
  clock();textMode();
  $('#track').textContent=track.title;$('#artist').textContent=track.artist+(track.preview?' · apple music preview':'');
  applyLettering(matchFont(track,!track.preview||!track.cover));
  $('#lyrics').style.setProperty('--speed',60/track.bpm+'s');
- $('#use').innerHTML=icon(selected?'check':'plus');
- $('#use').title=selected?'your note · return home':'set as my note';
- $('#use').setAttribute('aria-label',$('#use').title);
- $('#use').onclick=()=>selected?closePlayer():choose(track);
+ $('#use').onclick=()=>picker.open(track,start=>choose(track,start));
  $('#close').focus({preventScroll:true});
  drawPlayer();deviceInfo(track);playback();
  if(autoplay)startAudio();
@@ -552,6 +573,7 @@ function startAudio(){
  audio.play().catch(e=>{if(e.name!=='AbortError')toast('can’t play this audio. try another song.')});
 }
 function closePlayer(){
+ picker.hide();
  stopTracking?.();
  stopListening();
  if(ownsFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
@@ -659,6 +681,15 @@ function lyricSheet(){
    action('replay clip',()=>{audio.currentTime=0;startAudio();dialog.close()});
    if(caption.offset==null&&!listening)action('match audio',()=>{matchAudio(track,playId);lyricSheet()});
  }
+ if(rows.length){
+   const key=localKey(),original=originalLyrics(key);
+   action(original?'original lyrics · on':'original lyrics · off',()=>{
+     try{localStorage.setItem('opennote-original:'+key,original?'no':'yes')}
+     catch{toast('couldn’t save your preference.');return}
+     lastLine=-2;tick();lyricSheet();
+     $('#syncHint').textContent=original?'use the preview’s default lyrics.':'show the source text. words missing from the source or audio stay unchanged.';
+   });
+ }
  if(displayLines.length)action(showLyrics?'hide lyrics':'show lyrics',()=>{
   showLyrics=!showLyrics;textMode();dialog.close();
  });
@@ -687,7 +718,7 @@ function lyricSheet(){
  }
  for(const [index,line] of rows.entries()){
   const entry=document.createElement('button');
-  entry.textContent=line.text;
+  entry.textContent=lyricText(line.text,originalLyrics(localKey()),track);
   entry.onclick=()=>{
     if(caption){
       stopListening();
@@ -713,18 +744,17 @@ function tick(){
  if(!current)return;
  const t=audio.currentTime,len=current.preview?current.duration:audio.duration||current.duration;
  const lines=displayLines;
- let n=-1;
- for(const line of lines){if((line.time??line.fraction*len)>t)break;n++}
- if(lines[n]?.end<=t)n=-1;
+ const n=activeLine(lines,t,len);
  if(lastLine!==n){
    $("#lyrics").scrollTop=0;
    lastLine=n;
    const box=$('#lyrics h2');box.replaceChildren();
-   const phrase=lines[n]?.text||current.title;
+   const original=originalLyrics(localKey());
+   const phrase=lyricText(lines[n]?.text,original,current)||current.title;
    box.classList.toggle("longTitle",!lines.length&&phrase.length>38);
    box.classList.toggle('dense',phrase.length>44);
    const stamps=lines[n]?.words;
-   const words=stamps?stamps.map(w=>w.value):phrase.split(/\s+/);
+   const words=stamps?stamps.map(w=>lyricText(w.value,original,current)):phrase.split(/\s+/);
    const until=lines[n]?.end??lines[n+1]?.time??len;
    cues=[];
    // Word cues use the same playback clock as the active line.
@@ -741,7 +771,7 @@ function tick(){
    });
    const follow=$('#lyrics p');
    const next=n>=0&&(!lines[n].end||lines[n+1]?.time-lines[n].end<1)?lines[n+1]?.text:null;
-   follow.textContent=next&&next!==phrase?next:'';
+   follow.textContent=next&&next!==phrase?lyricText(next,original,current):'';
    if(!reduced.matches && follow.textContent)follow.animate([{opacity:0,transform:'translateY(12px)'},{opacity:.66,transform:'none'}],{duration:600});
  }
  syncLyrics(t);
@@ -756,7 +786,12 @@ audio.onpause=playback;
 audio.onplay=()=>{
  playback();
  if(current&&caption&&!caption.checked){matchAudio(current,playId);updateSheet()}
-};audio.onloadedmetadata=tick;
+};audio.onloadedmetadata=()=>{
+ if(!current)return;
+ const start=clipStart(current,audio.duration);
+ if(start&&!audio.currentTime)audio.currentTime=start;
+ tick();
+};
 audio.onseeking=audio.onseeked=audio.onratechange=audio.ontimeupdate=tick;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current)tick()});
 function skip(n){
@@ -795,7 +830,7 @@ if('mediaSession' in navigator){
 }
 $('#close').onclick=closePlayer;
 document.addEventListener('keydown',e=>{
- if(player.hidden||dialog.open)return;
+ if(player.hidden||dialog.open||e.target.closest('#clipPicker'))return;
  if(e.key==='Escape')closePlayer();
  if(e.key==='ArrowRight')skip(1);
  if(e.key==='ArrowLeft')skip(-1);
@@ -844,8 +879,8 @@ function auth(){
    e.preventDefault();const form=e.currentTarget,fields=new FormData(form);const submit=form.querySelector('.pill');
    submit.disabled=true;
    try{
-     me=await request('auth',{genres:genres(fields.get('genres')),display:displayName(fields.get('display')||''),name:fields.get('name').toLowerCase(),accepted:fields.has('terms'),noteText:me.noteText,appleId:me.apple?.appleId??null,avatar:me.avatar});
-     signed=true;enter();await loadLibrary();renderSession();dialog.close();showPage('home');toast('hello '+(me.display||me.name));
+     me=await request('auth',{genres:genres(fields.get('genres')),noteStart:me.apple?clipStart(me.apple):0,display:displayName(fields.get('display')||''),name:fields.get('name').toLowerCase(),accepted:fields.has('terms'),noteText:me.noteText,appleId:me.apple?.appleId??null,avatar:me.avatar});
+     signed=true;enter();await loadLibrary();renderSession();dialog.close();showPage('home');friendLink();toast('hello '+(me.display||me.name));
    }catch(error){form.querySelector('.error').textContent=error.message}
    finally{submit.disabled=false}
  };
@@ -975,7 +1010,7 @@ async function leave(action){
    const key=localKey();
    await request(action,{});
    if(action==='delete')clearStyle(me);
-   if(action==='delete')try{localStorage.removeItem('opennote-art-'+key);localStorage.removeItem('opennote-fonts-'+key)}catch{}
+   if(action==='delete')try{localStorage.removeItem('opennote-original:'+key);localStorage.removeItem('opennote-art-'+key);localStorage.removeItem('opennote-fonts-'+key)}catch{}
    if(action==='delete')await Promise.all([library('delete',key),library('delete','photo:'+key)]).catch(()=>toast('clear site data to remove local files.'));
    signed=false;me=guest();others=[];await restoreGuestNote();await loadLibrary();dialog.close();renderSession();showPage('home');
  }catch(e){dialog.close();toast(e.message)}
@@ -1141,7 +1176,7 @@ window.addEventListener('hashchange',directPreview);
 window.addEventListener('pageshow',e=>{if(e.persisted&&signed)location.reload()});
 init().then(()=>{
  directPreview();
- if(signed||!player.hidden)enter();
+ if(signed||!player.hidden){enter();friendLink()}
  else if(firstVisit())welcome(auth,()=>{
      if(!authenticated){location.assign('/signin-with-chatgpt?return_to=/music/');return}
      auth();
