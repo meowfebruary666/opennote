@@ -110,6 +110,10 @@ with sync_playwright() as pw:
   return !metadata(id,html).src&&profile.apple.store===url&&profile.apple.noteStart===3;
  }"""
  )
+ p.fill('#query','karma police radiohead')
+ p.click('#catalog')
+ p.wait_for_selector('.row strong:text-is("karma police")')
+ assert len(p.context.pages)==1
  p.fill('#query','afterglow')
  assert p.locator('.row').count()==0
  p.click('[data-page=home]')

@@ -97,7 +97,7 @@ tap + beside a song or the waveform in the player to choose where a note starts.
 
 the lyrics menu’s original lyrics switch shows the provider’s text without the app’s preview masking. the recording and any omissions in the source stay unchanged.
 
-add up to 120 characters, a song or both. search in spotify, choose share → copy song link, then paste it in note. spotify:track uris also work. tap the artwork to pause or resume, swipe sideways to change tracks and swipe down to close. on a keyboard, use space, arrow keys and escape.
+add up to 120 characters, a song or both. search by title, artist, album or genre in note. for tracks outside the bundled index, paste a spotify song link. spotify:track uris also work. tap the artwork to pause or resume, swipe sideways to change tracks and swipe down to close. on a keyboard, use space, arrow keys and escape.
 
 opennote requests public track details from spotify. previews play in the app when available. tracks without a preview open in spotify. full subscription playback and playlists are unavailable in opennote.
 
@@ -127,3 +127,7 @@ python tests/mobile.py
 ```
 
 server tests use httpx. browser tests use playwright, chromium and a temporary database. run `sh tooling/build.sh` to rebuild the bundled metadata and crop libraries. licenses are in `public/vendor/licenses.txt` and `public/fonts/`. artwork credits are in `public/covers/credits.txt`.
+
+## search data
+
+the local index uses track metadata from [spotify tracks dataset by maharshi pandya](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset/tree/635b034f69257814eff850a5c2b3346fe458134f), marked bsd by the publisher. regenerate with `python packaging/catalog_index.py dataset.csv`. this snapshot is not spotify’s full live catalog. the app requests artwork and preview information by track id when you choose a result.

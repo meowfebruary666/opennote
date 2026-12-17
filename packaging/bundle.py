@@ -16,7 +16,7 @@ root.mkdir(parents=True)
 prepare(root)
 for name in ['fonts','covers']:
     shutil.copytree(Path('public')/name,root/name)
-for name in ['style.css','opennote-192.png','logo.svg']:
+for name in ['song-index.js','style.css','opennote-192.png','logo.svg']:
     shutil.copyfile(Path('public')/name,root/name)
 shutil.copyfile('public/vendor/licenses.txt',root/'licenses.txt')
 policy = ("default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file: 'unsafe-inline'; "

@@ -204,7 +204,7 @@ def check(page, url):
     expect(page.locator('.noteLine')).to_have_text('afternoon playlist')
     expect(page.locator('#featured .title')).to_contain_text('new person')
     page.click('[data-page=music]')
-    page.fill('#query','https://open.spotify.com/track/6RUKPb4LETWmmr3iAEQktW?si=test')
+    page.fill('#query','something just like this coldplay')
     page.click('#catalog')
     page.locator('.row',has_text='something just like this').locator('.use').click()
     page.fill('#clipStart','2')
