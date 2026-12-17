@@ -62,7 +62,7 @@ for size,scale in [(120,2),(180,3)]:
         run('convert','public/opennote-512.png','-resize',str(size),icon)
 info = dict(CFBundleName='opennote', CFBundleDisplayName='opennote',
     CFBundleExecutable='Opennote',CFBundleIdentifier='app.opennote.notes',
-    CFBundleShortVersionString='1.0.0',CFBundleVersion='17',CFBundlePackageType='APPL',
+    CFBundleShortVersionString='1.0.0',CFBundleVersion='18',CFBundlePackageType='APPL',
     CFBundleURLTypes=[dict(CFBundleURLName='spotify',CFBundleURLSchemes=['app.opennote.notes'])],
     CFBundleInfoDictionaryVersion='6.0',CFBundleDevelopmentRegion='en',LSRequiresIPhoneOS=True,
     NSPhotoLibraryUsageDescription='choose a picture for your profile or song artwork.',
@@ -82,6 +82,11 @@ info = dict(CFBundleName='opennote', CFBundleDisplayName='opennote',
     CFBundleIcons={'CFBundlePrimaryIcon':{'CFBundleIconFiles':['Icon60']}})
 (app/'Info.plist').write_bytes(plistlib.dumps(info))
 shutil.copytree('build/web',app,dirs_exist_ok=True)
+
+# The installer and WebKit may run as different users. Do not inherit the
+# build machine's restrictive umask on resources or bundle directories.
+for entry in [app, *app.rglob('*')]:
+    entry.chmod(0o755 if entry.is_dir() or entry == binary else 0o644)
 with zipfile.ZipFile('dist/opennote.ipa','w',zipfile.ZIP_DEFLATED) as archive:
     for file in app.rglob('*'):
         if file.is_file():

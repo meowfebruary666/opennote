@@ -227,6 +227,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
     for platform in ('ipa', 'apk'):
         with zipfile.ZipFile('dist/opennote.' + platform) as archive:
             assert archive.testzip() is None
+            if platform == 'ipa':
+                for entry in archive.infolist():
+                    mode = entry.external_attr >> 16
+                    assert mode & 0o004, entry.filename
+                    if entry.filename == 'Payload/Opennote.app/Opennote':
+                        assert mode & 0o001, entry.filename
             archive.extractall(temp)
         ios = platform == 'ipa'
         browser = pw.webkit.launch() if ios else pw.chromium.launch(executable_path=shutil.which('chromium'))
