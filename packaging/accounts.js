@@ -1,3 +1,4 @@
+import {editContacts} from './friends.js';
 import {genres} from '../public/taste.js';
 import {symbols,badgeLabel} from '../public/badges.js';
 import {library} from '../public/tracks.js';
@@ -50,7 +51,8 @@ const awardsKey=salt=>'opennote-awards:'+salt;
 function localProfile(account){
  const salt=encode(account.salt);
  const role=account.name==='siberia'&&localStorage.getItem(ownerKey)===salt?'owner':'member';
- return {...account.profile,role,badges:JSON.parse(localStorage.getItem(awardsKey(salt))||'[]')};
+ const {contactKey,contacts,...visible}=account.profile;
+ return {...visible,role,badges:JSON.parse(localStorage.getItem(awardsKey(salt))||'[]')};
 }
 function award(account,{name,symbol,label,action}){
  if(localProfile(account).role!=='owner')throw Error('badge access required.');
@@ -116,6 +118,16 @@ export async function accountRequest(path,data){
  }
  if(path==='auth')return authenticate(data);
  const account=signedIn();
+ if(path==='notes')return account.profile.contacts||[];
+ if(path==='friends'){
+   const previous=account.profile;
+   const profile={...previous};
+   const result=await editContacts(profile,data);
+   if(previous!==account.profile||active!==account)throw Error('profile changed. try again.');
+   if(data.action==='preview')return result;
+   await storeProfile(account,profile);
+   return result;
+ }
  if(path==='badges')return award(account,data);
  if(path==='logout'||path==='delete'){
    await library('delete',session);
@@ -132,11 +144,16 @@ export async function accountRequest(path,data){
    const {avatar,display,noteText,apple,photo}=data;
    const profile={...account.profile,avatar,display,apple,photo,noteText:noteText??account.profile.noteText};
    if(data.genres!==undefined)profile.genres=genres(data.genres);
-   const saved=await seal(account,profile);
-   if(active!==account)throw Error('log in again to continue.');
-   localStorage.setItem(profileKey(account.name),saved);
-   account.profile=profile;
+   await storeProfile(account,profile);
    return localProfile(account);
  }
  throw Error('this action requires the web version of opennote.');
+}
+
+async function storeProfile(account,profile){
+ const previous=account.profile;
+ const saved=await seal(account,profile);
+ if(active!==account||previous!==account.profile)throw Error('profile changed. try again.');
+ localStorage.setItem(profileKey(account.name),saved);
+ account.profile=profile;
 }

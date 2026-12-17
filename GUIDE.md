@@ -2,7 +2,7 @@
 
 ## first visit
 
-choose sign up, log in or continue as guest. signup asks for 1–8 comma-separated genres. profile → your music style lets you edit genres or forget recent plays. the note tab ranks available songs and shows three genre searches. each play of at least eight seconds contributes one genre tag, with greater weight for recent plays. up to 40 tags stay on the device per account.
+mobile opens on home. sign up or log in from the top of the page, or listen as a guest. signup asks for 1–8 comma-separated genres. profile → your music style lets you edit genres or forget recent plays. the note tab ranks available songs and shows three genre searches. each play of at least eight seconds contributes one genre tag, with greater weight for recent plays. up to 40 tags stay on the device per account.
 
 ## owner tools
 
@@ -10,11 +10,15 @@ in profile → manage badges, enter a username, pick one of eight icons and ente
 
 the hosted worker reserves @siberia. set the server secret `OPENNOTE_OWNER_EMAIL` to the site owner’s sign-in email before deployment. signup checks the platform-provided identity and binds the owner role to the resulting profile. future badge actions check the authenticated profile on the server. the self-hosted python server instead uses `OPENNOTE_OWNER_LIBRARY` set to the intended account’s library id from its authenticated profile.
 
-on mobile, an existing encrypted @siberia profile at the first launch of 1.3.0 gets badge tools for profiles on the same installation. reinstalling without data or creating a new profile with the same name does not restore this role. use the multi-device link for hosted badges.
+on mobile, an existing encrypted @siberia profile at the first launch of 1.3.0 gets badge tools for profiles on the same installation. reinstalling without data or creating a new profile with the same name does not restore this role.
 
-## using multiple devices
+## friends on mobile
 
-in profile, tap **sign in on multiple devices**. open the online player in your browser and use the same chatgpt account on each authorized device. choose a username once. the server stores your profile, note, apple music selection, friends and email preferences. other open home screens refresh on focus and every 12 seconds. if two edits conflict, reload before saving again.
+tap add friend, then create my invite. your username is included. sharing your current text and apple song is optional. copy the invite and share it privately. your friend pastes it in add friend, checks your name and taps accept. swap invites to add each other. invites are signed, readable by anyone holding them and valid for seven days. send a new one to refresh a saved note. device usernames are local and there is no central directory. removing a friend deletes their saved snapshot from your profile.
+
+## using multiple devices on the web
+
+open the online player in your browser and use the same chatgpt account on each authorized device. choose a username once. the server stores your profile, note, apple music selection, friends and email preferences. other open home screens refresh on focus and every 12 seconds. if two edits conflict, reload before saving again.
 
 device-only accounts remain separate. passwords, device notes, photos and imported audio are never automatically uploaded. the hosted service’s access settings determine who can sign in.
 
@@ -26,7 +30,7 @@ the [release](https://github.com/meowfebruary666/opennote/releases/latest) inclu
 
 the mobile build downloads and verifies the 32 mb whisper tiny.en weights once. to build offline, put ggml-tiny.en-q5_1.bin in `build/tiny.en-q5_1.bin`. the bundled worker can be rebuilt with `bash packaging/recognition/build.sh`.
 
-build from the repository root with python 3, imagemagick and esbuild 0.28.2 on your path. set `OPENNOTE_WEB_HOST` to your hosted opennote hostname without a scheme, port or path to include the online account link. leave it unset for offline accounts only.
+build from the repository root with python 3, imagemagick and esbuild 0.28.2 on your path.
 
 ### android 8 and later
 
@@ -89,7 +93,7 @@ in the online player, go to profile, enter your address under verify email and t
 
 ## music and notes
 
-tap + beside a song or the waveform in the player to choose where a note starts. drag the slider, tap listen and save note. apple previews are limited to the available clip. imported tracks use the full file. add friend opens the online friends page on mobile. both people need access to the site.
+tap + beside a song or the waveform in the player to choose where a note starts. drag the slider, tap listen and save note. apple previews are limited to the available clip. imported tracks use the full file. mobile friends use the in-app friends section.
 
 the lyrics menu’s original lyrics switch shows the provider’s text without the app’s preview masking. the recording and any omissions in the source stay unchanged.
 

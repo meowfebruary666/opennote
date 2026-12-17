@@ -1,3 +1,4 @@
+import {mobileFriends} from './friends.js';
 import {activeLine,lyricText,originalLyrics,clipStart,setupPicker} from './player.js';
 import {syncWords} from './sync.js';
 import {welcome,enter,firstVisit,genres,genreField,observe,clearStyle,styleEditor,suggestions} from './taste.js';
@@ -94,26 +95,30 @@ function renderSession(){
    $('#session .pill').onclick=()=>auth(true);
  }
  if(signed){
-   const add=document.createElement(standalone?'a':'button');
+   const add=document.createElement('button');
    add.className='addFriend';add.innerHTML=icon('plus')+'add friend';
-   if(standalone){
-     if(window.opennoteOnline)add.href=window.opennoteOnline+'?friends=1';
-     else add.onclick=()=>toast('friends require the online player.');
-   }else add.onclick=openFriends;
+   add.onclick=openFriends;
    $('#session').append(add);
  }
  $('#badge').hidden=!signed||!others.some(u=>u.status==='received');
 }
 async function refreshNotes(){
- if(!signed||standalone)return;
+ if(!signed)return;
  const key=localKey();
  const list=await request('notes').catch(()=>null);
  if(!signed||localKey()!==key||!list)return;
+ if(standalone){
+   others=list.map(friend=>{
+     const song=previews.find(t=>t.appleId===friend.appleId);
+     return {...friend,apple:song?{...song,noteStart:friend.noteStart}:null};
+   });
+   renderNotes();renderFriends();return;
+ }
  if(JSON.stringify(others)!==JSON.stringify(list)){
    others=list;renderNotes();renderFriends();
  }
 }
-setInterval(()=>{if(!document.hidden)refreshNotes()},20000);
+setInterval(()=>{if(!standalone&&!document.hidden)refreshNotes()},20000);
 window.addEventListener('focus',refreshNotes);
 function renderNotes(){
  const people=[{...me,track:note()}];
@@ -144,7 +149,8 @@ function renderNotes(){
     area.append(actions);
     if(!track&&!noteText)return;
   }
-  const card=document.createElement(track?'button':'div');
+  const sharedId=i&&standalone&&!track&&people[i].appleId;
+  const card=document.createElement(track||sharedId?'button':'div');
   card.className='note';card.style.setProperty('--i',Math.min(i,6));
   const song=track?'<span class="title">'+escapeHtml(track.title)+'</span> <span class="artist">– '+escapeHtml(track.artist)+'</span>':noteText?'':'<span class="artist">no note</span>';
   card.innerHTML='<span class="dash" aria-hidden="true">—</span><span class="face" aria-hidden="true"></span><span class="copy"><strong>'+escapeHtml(person)+'</strong>'+(song?'<span class="delimiter">; </span>'+song:'')+'</span>';
@@ -156,6 +162,17 @@ function renderNotes(){
     card.querySelector('.copy').append(line);
   }
   if(!i)card.id='featured';
+  if(sharedId){
+    card.querySelector('.copy').append(' · play shared song');
+    card.onclick=async()=>{
+      try{
+        const results=await request('catalog',{term:'https://music.apple.com/us/song/'+sharedId});
+        const found=results.find(t=>t.appleId===sharedId);
+        if(!found)throw Error('song unavailable.');
+        if(card.isConnected)play({...found,noteStart:people[i].noteStart});
+      }catch(err){toast(err.message)}
+    };
+  }
   if(track)card.onclick=()=>{
     if(track.preview)previewQueue=[track,...previews.filter(song=>!sameTrack(track,song))];
     play(track);
@@ -818,6 +835,7 @@ const policies={
 };
 if(standalone){
  policies.privacy='<h2>privacy policy</h2><p>notes, profile photos, lyric timing and imported files are stored on this device. other people using the same app on this device can see them. remove them in note or clear app data. apple receives your network address, catalog searches, and requests for artwork and previews. lrclib receives song details for lyrics. if no lyrics are found, genius receives the artist and title. both services receive your network address. optional lookups send song details, never your files or note text. usernames stay on the device. your device stays signed in until you log out. a password protects the profile, photo and note when signed out. imported audio is stored separately without password encryption. there is no cloud backup or password recovery for device accounts. the online option opens separately in your browser. deleting an account removes its profile and local library. guest data is separate.</p>';
+ policies.privacy+='<h3>friends</h3><p>invites contain your username, a public verification key and any note you opt to include. invites are signed, not encrypted. send them privately. removing a friend deletes their saved snapshot here. it cannot recall copies already shared.</p>';
  policies.terms='<h2>terms of service</h2><p>opennote is a personal music player. use files you have permission to use. songs from apple play as short previews. availability can change. keep your own backup of music and notes.</p>';
 }
 policies.privacy+='<h3>music style and badges</h3><p>your genres are saved with your profile. recent genre tags stay on this device until you reset them or delete your profile here. tapping a genre searches apple music. custom badges appear on your profile and next to notes for accepted friends.</p>';
@@ -826,13 +844,6 @@ document.addEventListener('click',e=>{
  const page=e.target.closest('[data-policy]')?.dataset.policy;
  if(page){$('article').innerHTML=policies[page];legal.showModal();legal.scrollTop=0}
 });
-function onlineLink(){
- const link=document.createElement('a');
- link.href=window.opennoteOnline;
- link.rel='noreferrer noopener';
- link.textContent='sign in on multiple devices';
- return link;
-}
 function auth(signup){
  const label=signup?'sign up':'log in';
  modal('<h2>'+label+'</h2><form method="post"><label>username<input name="name" autocapitalize="off" autocorrect="off" autocomplete="username" required autofocus maxlength="20" minlength="3" pattern="[a-zA-Z0-9_]{3,20}" placeholder="your username"></label><label>password<input name="password" type="password" required autocomplete="'+(signup?'new':'current')+'-password" minlength="10" maxlength="128" placeholder="at least 10 characters"></label>'+(signup?'<label class="consent"><input type="checkbox" required name="terms"><span>i agree to the <button type="button" data-policy="terms">terms of service</button> and have read the <button type="button" data-policy="privacy">privacy policy</button>.</span></label>':'')+'<p class="error" role="alert"></p><button class="pill">'+label+'</button></form><button class="alt">'+(signup?'already joined? log in':'new here? sign up')+'</button>');
@@ -842,10 +853,6 @@ function auth(signup){
    hint.className='hint';
    hint.textContent=signup?'this account stays on this device. use a unique password. there’s no password reset or cloud sync.':'log in to an account created on this device.';
    $('#content h2').after(hint);
-   if(window.opennoteOnline){
-     const link=onlineLink();
-     link.className='cloudLink';hint.before(link);
-   }
  }
  $('.alt').onclick=()=>auth(!signup);
  $('#content form').onsubmit=async e=>{
@@ -859,6 +866,7 @@ function auth(signup){
  };
 }
 async function friendAction(name,action){
+ if(standalone){await request('friends',{name,action});await refreshNotes();return}
  const list=await request('friends',{name,action});
  others=list;renderFriends();renderNotes();
 }
@@ -916,14 +924,6 @@ function profile(){
    await save({display});
    profile();toast('changes saved');
  });
- if(standalone&&window.opennoteOnline){
-   const cloud=document.createElement('div');
-   cloud.className='cloudAccess';
-   const hint=document.createElement('small');
-   hint.textContent='opens opennote online in your browser. use the same chatgpt sign-in for notes, friends and email verification. device profiles and imports stay here.';
-   cloud.append(onlineLink(),hint);
-   section.append(cloud);
- }
  const artwork=document.createElement('label');
  artwork.className='option';
  artwork.innerHTML='<span>find portrait art for all imports<small>search apple music by artist and album or song title when you play an imported track. files stay on this device.</small></span><input type="checkbox" class="switch" id="onlineArt">';
@@ -950,6 +950,8 @@ function profile(){
      try{await save({display:displayName($('#display').value)});profile();toast('changes saved')}
      catch(error){form.querySelector('.error').textContent=error.message}
    };
+   mobileFriends(section,request,modal,refreshNotes,toast,!localNote&&!!(me.noteText||me.apple));
+   renderFriends();
    accountActions();
    return;
  }
@@ -1157,5 +1159,5 @@ window.addEventListener('hashchange',directPreview);
 init().then(()=>{
  directPreview();
  if(signed||!player.hidden)enter();
- else if(firstVisit())welcome(()=>auth(true),()=>auth(false),standalone&&window.opennoteOnline?onlineLink:null);
+ else if(!standalone&&firstVisit())welcome(()=>auth(true),()=>auth(false));
 });

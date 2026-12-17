@@ -4,19 +4,11 @@ import shutil
 from model import prepare
 import subprocess
 import json
-import os
-import re
-
-# Only the configured HTTPS host may open the online account in a browser.
-host = os.environ.get('OPENNOTE_WEB_HOST', '').strip().lower()
-if host and (len(host)>253 or not re.fullmatch(r'(?:(?!-)[a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,63}', host)):
-    raise SystemExit('OPENNOTE_WEB_HOST must be a DNS hostname without a port or path')
-online = 'https://'+host+'/music/' if host else ''
 native = Path("build/native")
 native.mkdir(parents=True, exist_ok=True)
 for path in ['packaging/ios/main.m','packaging/android/MainActivity.java']:
     src = Path(path)
-    (native/src.name).write_text(src.read_text().replace('__ACCOUNT_HOST__',host or 'disabled.invalid'))
+    (native/src.name).write_text(src.read_text())
 shutil.copyfile('packaging/ios/interfaces.h',native/'interfaces.h')
 root = Path("build/web")
 shutil.rmtree(root, ignore_errors=True)
@@ -58,4 +50,4 @@ for path in Path('public').glob('*.js'):
     (temp/path.name).write_text(source)
 (temp/'vendor').mkdir(exist_ok=True)
 shutil.copyfile('public/vendor/crop.js',temp/'vendor/crop.js')
-(root/'app.js').write_text('window.opennoteOnline='+json.dumps(online)+';\n'+bundle('packaging/mobile.js')+'\n'+bundle(str(temp/'app.js')))
+(root/'app.js').write_text(bundle('packaging/mobile.js')+'\n'+bundle(str(temp/'app.js')))
