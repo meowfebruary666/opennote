@@ -24,7 +24,7 @@ export async function authorization(key){
  const challenge=btoa(String.fromCharCode(...new Uint8Array(digest))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
  storage().setItem(pendingKey,JSON.stringify({client,key,state,verifier,uri,until:Date.now()+600000}));
  return 'https://accounts.spotify.com/authorize?'+new URLSearchParams({
-   client_id:client,response_type:'code',redirect_uri:uri,state,
+   client_id:client,response_type:'code',scope:'user-modify-playback-state',redirect_uri:uri,state,
    code_challenge_method:'S256',code_challenge:challenge
  });
 }
@@ -62,7 +62,7 @@ export async function finishSpotify(q,key){
  session={...result,key};
 }
 
-export async function liveSearch(key,term,offset=0){
+async function access(key){
  const auth=session;
  if(!auth||auth.key!==key)throw Error('connect spotify from profile.');
  if(auth.expires<=Date.now()+30000){
@@ -72,6 +72,29 @@ export async function liveSearch(key,term,offset=0){
    Object.assign(auth,await auth.renewing);
  }
  if(auth!==session)throw Error('spotify disconnected.');
+ return auth;
+}
+
+export async function playSpotifyAt(key,track,start){
+ if(!/^[a-zA-Z0-9]{22}$/.test(track.spotifyId)||!Number.isFinite(start)||start<0||
+    start>=(track.fullDuration||86400))throw Error('invalid song position.');
+ const auth=await access(key);
+ const r=await fetch('https://api.spotify.com/v1/me/player/play',{
+   method:'PUT',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
+   headers:{Authorization:'Bearer '+auth.access,'Content-Type':'application/json'},
+   body:JSON.stringify({uris:['spotify:track:'+track.spotifyId],position_ms:Math.round(start*1000)}),
+   signal:AbortSignal.timeout(12000)
+ });
+ if(auth!==session)throw Error('spotify disconnected.');
+ if(r.status===401){disconnect();throw Error('reconnect spotify from profile.')}
+ if(r.status===404)throw Error('play a song in spotify to activate your device, then try again.');
+ if(r.status===403)throw Error('check spotify premium and playback permissions.');
+ if(r.status===429)throw Error('spotify is busy. try again later.');
+ if(!r.ok)throw Error('spotify playback unavailable.');
+}
+
+export async function liveSearch(key,term,offset=0){
+ const auth=await access(key);
  const query=new URLSearchParams({q:term,type:'track',limit:10,offset});
  const r=await fetch('https://api.spotify.com/v1/search?'+query,{
    headers:{Authorization:'Bearer '+auth.access},credentials:'omit',redirect:'error',
@@ -101,7 +124,7 @@ export function spotifySetting(section,key,toast){
  const row=document.createElement('button');
  row.type='button';row.className='option';row.id='spotifyConnect';
  function draw(){
-   row.innerHTML='<span>spotify<small>'+(connected(key)?'live search connected':'live catalog search')+'</small></span><span class="text">'+(connected(key)?'disconnect':'connect')+'</span>';
+   row.innerHTML='<span>spotify<small>'+(connected(key)?'search and playback connected':'search and control playback')+'</small></span><span class="text">'+(connected(key)?'disconnect':'connect')+'</span>';
  }
  draw();section.append(row);
  row.onclick=async()=>{

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {editContacts,inspectInvite,makeInvite} from '../packaging/friends.js';
 
-const sender={name:'violet',noteText:'a song',spotify:{spotifyId:'4Na0siMtWOW9pJoWJ1Ponv',noteStart:4.5,src:'private'},photo:'private'};
+const sender={name:'violet',noteText:'a song',spotify:{spotifyId:'4Na0siMtWOW9pJoWJ1Ponv',songStart:184.5,noteStart:4.5,src:'private'},photo:'private'};
 const recipient={name:'sky'};
 const invite=await makeInvite(sender,false);
 const card=await inspectInvite(invite);
@@ -18,6 +18,7 @@ await editContacts(recipient,{action:'accept',invite:shared});
 assert.equal(recipient.contacts.length,1);
 assert.equal(recipient.contacts[0].spotifyId,'4Na0siMtWOW9pJoWJ1Ponv');
 assert.equal(recipient.contacts[0].noteStart,4.5);
+assert.equal(recipient.contacts[0].songStart,184.5);
 assert.equal(recipient.contacts[0].noteText,'a song');
 const forged=shared.split('.');
 forged[1]=btoa(atob(forged[1]).replace('violet','orange'));

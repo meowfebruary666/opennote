@@ -15,7 +15,7 @@ export async function makeInvite(profile,include){
  const key=await crypto.subtle.importKey('jwk',profile.contactKey,algorithm,false,['sign']);
  const track=include&&profile.spotify;
  const body=new TextEncoder().encode(JSON.stringify([x,y,profile.name,Date.now(),
-   include?profile.noteText||'':'',track?.spotifyId||0,track?.noteStart||0]));
+   include?profile.noteText||'':'',track?.spotifyId||0,track?.noteStart||0,track?.songStart]));
  const signature=await crypto.subtle.sign(signing,key,body);
  return 'on1.'+encode(body)+'.'+encode(signature);
 }
@@ -26,14 +26,15 @@ export async function inspectInvite(value){
    const [prefix,raw,sig,...extra]=value.trim().split('.');
    if(prefix!=='on1'||extra.length)throw Error();
    const body=decode(raw);
-   const [x,y,name,time,noteText,spotifyId,noteStart]=JSON.parse(new TextDecoder().decode(body));
+   const [x,y,name,time,noteText,spotifyId,noteStart,songStart]=JSON.parse(new TextDecoder().decode(body));
    if(!validName(name)||![x,y].every(t=>typeof t==='string'&&/^[\w-]{43}$/.test(t))||
       !Number.isSafeInteger(time)||time>Date.now()+300000||time<Date.now()-7*86400000||
       typeof noteText!=='string'||noteText.length>120||!(Number.isSafeInteger(spotifyId)&&spotifyId>=0&&spotifyId<1e12||
-         typeof spotifyId==='string'&&/^[a-zA-Z0-9]{22}$/.test(spotifyId))||!Number.isFinite(noteStart)||noteStart<0||noteStart>=30)throw Error();
+         typeof spotifyId==='string'&&/^[a-zA-Z0-9]{22}$/.test(spotifyId))||!Number.isFinite(noteStart)||noteStart<0||noteStart>=30||
+         (songStart!=null&&(!Number.isFinite(songStart)||songStart<0||songStart>=86400)))throw Error();
    const key=await crypto.subtle.importKey('jwk',{kty:'EC',crv:'P-256',x,y},algorithm,false,['verify']);
    if(!await crypto.subtle.verify(signing,key,decode(sig),body))throw Error();
-   return {name,time,noteText,spotifyId,noteStart,id:x+'.'+y,status:'friend'};
+   return {name,time,noteText,spotifyId,noteStart,songStart,id:x+'.'+y,status:'friend'};
  }catch{throw Error('check the invite or ask for a new one. invites last 7 days.')}
 }
 

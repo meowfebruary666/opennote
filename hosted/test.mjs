@@ -183,6 +183,7 @@ assert.ok(!('genres' in friend)&&!('role' in friend));
 console.log('badge and taste visibility passed');
 const selectionRevision=(await call('b','me')).me.revision;
 await call('b','settings',{revision:selectionRevision,spotifyId:'4Na0siMtWOW9pJoWJ1Ponv',noteStart:30},400);
-await call('b','settings',{revision:selectionRevision,spotifyId:'4Na0siMtWOW9pJoWJ1Ponv',noteStart:7.5,sharing:true});
+await call('b','settings',{revision:selectionRevision,spotifyId:'4Na0siMtWOW9pJoWJ1Ponv',noteStart:7.5,songStart:145.2,sharing:true});
 assert.equal((await call('c','notes'))[0].spotify.noteStart,7.5);
 assert.equal((await call('b','me')).me.spotify.noteStart,7.5);
+assert.equal((await call('c','notes'))[0].spotify.songStart,145.2);

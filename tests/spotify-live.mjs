@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {authorization,takeCallback,finishSpotify,connected,liveSearch,disconnect} from '../public/spotify-live.js';
+import {playSpotifyAt,authorization,takeCallback,finishSpotify,connected,liveSearch,disconnect} from '../public/spotify-live.js';
 const saved=new Map();
 globalThis.localStorage=globalThis.sessionStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
 globalThis.window={};
@@ -14,7 +14,7 @@ assert.equal(url.origin,'https://accounts.spotify.com');
 assert.equal(q.get('redirect_uri'),'https://example.org/music/');
 assert.equal(q.get('code_challenge_method'),'S256');
 assert.equal(q.has('client_secret'),false);
-assert.equal(q.has('scope'),false);
+assert.equal(q.get('scope'),'user-modify-playback-state');
 location.search='?state='+q.get('state')+'&code=test';
 const callback=takeCallback();
 assert.equal(location.search,'');
@@ -39,6 +39,12 @@ globalThis.fetch=async (target,options)=>{
    return Response.json({access_token:'renewed',expires_in:3600});
  }
  assert.equal(u.origin,'https://api.spotify.com');
+ if(u.pathname==='/v1/me/player/play'){
+   assert.equal(options.method,'PUT');
+   assert.equal(options.headers.Authorization,'Bearer renewed');
+   assert.deepEqual(JSON.parse(options.body),{uris:['spotify:track:6RUKPb4LETWmmr3iAEQktW'],position_ms:182500});
+   return new Response(null,{status:204});
+ }
  assert.equal(u.pathname,'/v1/search');
  assert.equal(options.headers.Authorization,'Bearer renewed');
  assert.equal(u.searchParams.get('q'),'a & b');
@@ -51,6 +57,8 @@ assert.ok(!connected('guest'));
 await assert.rejects(finishSpotify(callback,'listener'));
 const page=await liveSearch('listener','a & b');
 assert.equal(page.next,10);
+await playSpotifyAt('listener',page.songs[0],182.5);
+await assert.rejects(playSpotifyAt('listener',{...page.songs[0],fullDuration:180},182.5));
 assert.equal(page.songs[0].title,'sample');
 assert.equal(page.songs[0].src,null);
 assert.equal(page.songs[0].cover,null);

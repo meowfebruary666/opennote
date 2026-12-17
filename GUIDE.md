@@ -93,13 +93,13 @@ in the online player, go to profile, enter your address under verify email and t
 
 ## music and notes
 
-tap + beside a song or the waveform in the player to choose where a note starts. drag the slider, tap listen and save note. spotify previews are limited to the available clip. imported tracks use the full file. mobile friends use the in-app friends section.
+tap + beside a song or the waveform in the player to choose where a note starts. drag the full-song slider or enter seconds if the duration is unknown, then save the note. spotify previews are limited to the available clip. imported tracks use the full file. mobile friends use the in-app friends section.
 
 the lyrics menu’s original lyrics switch shows the provider’s text without the app’s preview masking. the recording and any omissions in the source stay unchanged.
 
 add up to 120 characters, a song or both. search by title, artist, album or genre in note. use show more to see later matches. tap more on spotify to search the full catalog, then paste a track, public album, playlist or artist link into note. spotify’s public player may only list part of a collection. the last 2,000 distinct tracks opened by link are searchable for this session. tap play on spotify in the player to open the full track in spotify. spotify:track uris also work. tap the artwork to pause or resume, swipe sideways to change tracks and swipe down to close. on a keyboard, use space, arrow keys and escape.
 
-opennote requests public track details from spotify. previews play in the app when available. tracks without a preview open in spotify. full subscription playback and playlists are unavailable in opennote.
+opennote requests public track details from spotify. previews play in the app when available. tracks without a preview open in spotify. choose a start anywhere in a track with a known duration. tap spotify in the chooser to play from there on an active spotify premium device. saving needs no playback permission.
 
 opennote checks lrclib and then tries the public song page on genius. availability depends on the recording and the provider. checked previews use their recording and exact audio asset. for other spotify previews with timed lyrics, the player checks the clip’s aac edit list for a unique whole-second cut within the track. the frame offset repeats every 256 seconds at 44.1 khz. if there are multiple possible cuts, the file format differs or timestamps are missing, the player tries to match an on-device english transcription to the provider’s lyrics. word timing uses the selected recording first. missing cues can come from matching words at nearby timestamps on another edition. if a timed line still has no word cues, opennote estimates word boundaries from changes in the audio on the device. these estimates can drift with drums, long notes or overlapping vocals. the lyrics menu indicates when estimates are used. silence, cut-off phrases and uncertain matches can fall back to whole lines. reduced motion keeps the word highlighting without the animated sweep.
 
@@ -142,6 +142,6 @@ choose profile → spotify → connect and sign in on each device. the android, 
 
 spotify controls eligibility, developer mode users, region availability and quotas. if spotify restricts an app to approved accounts, add the intended listeners in the developer dashboard before they connect.
 
-the app uses authorization code with pkce and requests no additional account scopes. the access and refresh tokens stay in memory and are cleared on disconnect, logout or reload. a pending redirect uses a ten-minute verifier. spotify receives connected searches directly. the player still uses short previews where available and opens full recordings in spotify. the bundled index and public spotify links work without signing in.
+the app uses authorization code with pkce and requests user-modify-playback-state for starting songs on your spotify device. the access and refresh tokens stay in memory and are cleared on disconnect, logout or reload. a pending redirect uses a ten-minute verifier. spotify receives connected searches directly. the player still uses short previews where available and opens full recordings in spotify. the bundled index and public spotify links work without signing in.
 
 run `node tests/spotify-live.mjs` to check the authorization and search flow with mocked spotify responses.

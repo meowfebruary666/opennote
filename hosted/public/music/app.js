@@ -1,7 +1,7 @@
-import {connected,disconnect,liveSearch,spotifySetting,takeCallback,finishSpotify} from './spotify-live.js';
+import {playSpotifyAt,connected,disconnect,liveSearch,spotifySetting,takeCallback,finishSpotify} from './spotify-live.js';
 import {searchTracks} from './search.js';
 import {catalog,resolveNote,spotifyLink,collectionRows,parseCollection,migratedId,searchSpotify,openSpotify} from './spotify.js';
-import {activeLine,lyricText,originalLyrics,clipStart,setupPicker} from './player.js';
+import {activeLine,lyricText,originalLyrics,clipStart,needsSpotify,setupPicker} from './player.js';
 import {syncWords} from './sync.js';
 import {verificationForm} from './verification.js';
 import {welcome,enter,firstVisit,genres,genreField,observe,clearStyle,styleEditor,suggestions} from './taste.js';
@@ -283,7 +283,7 @@ function music(found=null,nextOffset=null){
  for(const t of matches.slice(cursor,end)){
   const row=document.createElement('div');row.className='row';
   const selected=sameTrack(note(),t);
-  row.innerHTML='<button class="songInfo"><span class="art">'+icon('play')+'</span><span><strong>'+escapeHtml(t.title)+'</strong><small>'+escapeHtml(t.artist)+'</small></span></button><span class="length">'+duration(Math.round(t.duration))+'</span><button class="icon use '+(selected?'active':'')+'" aria-label="'+(selected?'edit note start':'choose note start')+'">'+icon(selected?'check':'plus')+'</button>'+(t.file?'<button class="edit text" aria-label="edit cover and font">edit</button><button class="icon remove" aria-label="remove local song">'+icon('trash')+'</button>':'');
+  row.innerHTML='<button class="songInfo"><span class="art">'+icon('play')+'</span><span><strong>'+escapeHtml(t.title)+'</strong><small>'+escapeHtml(t.artist)+'</small></span></button><span class="length">'+(t.preview?duration(Math.round(t.fullDuration||NaN)):duration(Math.round(t.duration)))+'</span><button class="icon use '+(selected?'active':'')+'" aria-label="'+(selected?'edit note start':'choose note start')+'">'+icon(selected?'check':'plus')+'</button>'+(t.file?'<button class="edit text" aria-label="edit cover and font">edit</button><button class="icon remove" aria-label="remove local song">'+icon('trash')+'</button>':'');
   async function loadSong(){
     if(!t.pending)return true;
     const version=searchVersion;
@@ -291,16 +291,18 @@ function music(found=null,nextOffset=null){
     try{
       const [song]=await request('catalog',{term:'spotify:track:'+t.spotifyId});
       if(version!==searchVersion||!row.isConnected)return false;
-      Object.assign(t,song,{pending:false});
+      Object.assign(t,song,{fullDuration:t.fullDuration||song.fullDuration,pending:false});
       assignImage(row.querySelector('img'),t.cover);
+      row.querySelector('.length').textContent=duration(Math.round(t.fullDuration||NaN));
       row.querySelector('strong').textContent=t.title;
       row.querySelector('small').textContent=t.artist+(t.pending?'':t.src?' · spotify preview':' · open in spotify ↗');
       return true;
     }catch(e){
-      if(t.store&&row.isConnected){
+      if(t.spotifyId&&row.isConnected&&version===searchVersion){
+        Object.assign(t,{lines:[],bpm:84,store:'https://open.spotify.com/track/'+t.spotifyId});
         t.pending=false;
         row.querySelector('small').textContent=t.artist+' · open in spotify ↗';
-        toast('preview unavailable. tap again to open spotify or + to save.');
+        return true;
       }else if(row.isConnected)toast(e.message);
       return false;
     }finally{row.removeAttribute('aria-busy')}
@@ -318,8 +320,7 @@ function music(found=null,nextOffset=null){
   }
   row.querySelector('.use').onclick=async()=>{
     if(t.pending&&!await loadSong())return;
-    if(t.preview&&!t.src){choose(t);return}
-    play(selected?note():t);
+    play(selected?note():t,!t.preview,true);
     $('#use').click();
   };
   if(t.file)row.querySelector('.edit').onclick=()=>editSong(t);
@@ -423,7 +424,7 @@ async function restoreGuestNote(){
    const id=migratedId(value?.replace(/^(apple|spotify)-/,''));
    if(id){
      const song=previews.find(t=>t.spotifyId===id)||(await request('catalog',{term:'spotify:track:'+id}))[0];
-     if(me===profile&&song)profile.spotify={...song,noteStart:value.startsWith('spotify-')?Number(localStorage.getItem('opennote-guest-start'))||0:0};
+     if(me===profile&&song)profile.spotify={...song,songStart:JSON.parse(localStorage.getItem('opennote-guest-song-start')||'null'),noteStart:value.startsWith('spotify-')?Number(localStorage.getItem('opennote-guest-start'))||0:0};
    }else if(/^[0-5]$/.test(value))localStorage.removeItem('opennote-guest-note');
  }catch{toast('couldn’t load your saved guest note.')}
 }
@@ -433,6 +434,7 @@ async function save(changes){
    const patch={...changes,revision:me.revision};
    if('spotify' in patch){
      patch.spotifyId=patch.spotify?.spotifyId??null;
+     patch.songStart=patch.spotify?.songStart;
      patch.noteStart=patch.spotify?clipStart(patch.spotify):0;
      delete patch.spotify;
    }
@@ -442,6 +444,7 @@ async function save(changes){
    if('noteText' in changes)localStorage.setItem('opennote-guest-text',changes.noteText);
    if('avatar' in changes)localStorage.setItem('opennote-guest-avatar',String(avatar));
    if('spotify' in changes){
+     localStorage.setItem('opennote-guest-song-start',JSON.stringify(spotify?.songStart??null));
      localStorage.setItem('opennote-guest-start',String(spotify?clipStart(spotify):0));
      if(spotify)localStorage.setItem('opennote-guest-note','spotify-'+spotify.spotifyId);
      else localStorage.removeItem('opennote-guest-note');
@@ -455,7 +458,7 @@ async function choose(track,noteStart=0){
  if(choosing)return;
  choosing=true;
  try{
-   if(track.preview){await save({spotify:{...track,noteStart}});delete me.legacySearch}
+   if(track.preview){await save({spotify:{...track,songStart:noteStart,noteStart:0}});delete me.legacySearch}
    else if(me.sharing)await save({sharing:false});
    if(track.file || localNote!==null){
      const rows=locals.map(t=>({...t,selected:t===track,noteStart:t===track?noteStart:0}));
@@ -609,10 +612,17 @@ function deviceInfo(track){
   });
  }catch{}
 }
-const picker=setupPicker(audio,$('#use'),startAudio);
+async function listenSpotify(track,start){
+ audio.pause();
+ try{
+   await playSpotifyAt(localKey(),track,start);
+   toast('playing in spotify from '+duration(start));
+ }catch(e){toast(e.message)}
+}
+const picker=setupPicker(audio,$('#use'),startAudio,listenSpotify);
 let stopTracking;
-function play(track,autoplay=true){
- if(track.preview&&!track.src){
+function play(track,autoplay=true,choosingTime=false){
+ if(track.preview&&!track.src&&!choosingTime&&track.songStart==null){
    if(track.spotifyId)openSpotify('https://open.spotify.com/track/'+track.spotifyId);
    else searchSpotify(track.artist+' '+track.title);
    return;
@@ -633,26 +643,29 @@ function play(track,autoplay=true){
  if(mediaUrl)URL.revokeObjectURL(mediaUrl);
  mediaUrl=track.file?URL.createObjectURL(track.file):null;
  stopTracking?.();
- audio.src=mediaUrl||track.src;
+ if(mediaUrl||track.src)audio.src=mediaUrl||track.src;
+ else{audio.removeAttribute('src');audio.load()}
  if(clipStart(track))audio.currentTime=clipStart(track);
  stopTracking=observe(audio,track,me);
  clock();textMode();
  $('#fullTrack').hidden=!track.spotifyId;
  $('#fullTrack').onclick=()=>{
+   if(track.songStart!=null)return listenSpotify(track,track.songStart);
    audio.pause();
    openSpotify('https://open.spotify.com/track/'+track.spotifyId);
  };
- $('#track').textContent=track.title;$('#artist').textContent=track.artist+(track.preview?' · spotify preview':'');
+ $('#track').textContent=track.title;$('#artist').textContent=track.artist+(track.songStart!=null?' · '+duration(track.songStart):track.preview?(track.src?' · spotify preview':' · spotify'):'');
  applyLettering(matchFont(track,!track.preview||!track.cover));
  $('#lyrics').style.setProperty('--speed',60/track.bpm+'s');
  $('#use').onclick=()=>picker.open(track,start=>choose(track,start));
  $('#close').focus({preventScroll:true});
  drawPlayer();deviceInfo(track);playback();
- if(autoplay)startAudio();
+ if(autoplay&&!needsSpotify(track))startAudio();
 
  if(!track.lines.length&&(track.preview||track.lookupLyrics))loadLyrics(track,playId);
 }
 function startAudio(){
+ if(needsSpotify(current)&&$('#clipPicker').hidden)return listenSpotify(current,current.songStart??0);
  audio.play().catch(e=>{if(e.name!=='AbortError'&&!(audio.error&&current?.spotifyId))toast('can’t play this audio. try another song.')});
 }
 function closePlayer(){
@@ -861,6 +874,13 @@ function tick(){
  if(!audio.paused)animFrame=requestAnimationFrame(tick);
 }
 function playback(){
+ if(needsSpotify(current)){
+   const label='play from '+duration(current.songStart??0)+' on spotify';
+   $('#toggle span').hidden=false;
+   $('#toggle span').textContent=label;
+   $('#toggle').setAttribute('aria-label',label);
+   return;
+ }
  if(audio.error&&current?.spotifyId){
    $('#toggle span').hidden=false;
    $('#toggle span').textContent='open in spotify ↗';
@@ -907,6 +927,7 @@ surface.onpointerup=e=>{
 };
 surface.onclick=e=>{
  if(swiped&&e.detail){swiped=false;return}
+ if(needsSpotify(current)){startAudio();return}
  if(audio.error&&current?.spotifyId){openSpotify('https://open.spotify.com/track/'+current.spotifyId);return}
  if(audio.paused){fullscreen();startAudio()}else audio.pause();
 };
@@ -949,7 +970,7 @@ const policies={
  terms:'<h2>terms of service</h2><p>effective december 14, 2026</p><h3>using opennote</h3><p>opennote is a music player for personal use. you can listen as a guest or create a profile. keep your login private and choose a username that does not impersonate someone else.</p><h3>music and notes</h3><p>guests see their own note on this device. signed-in listeners see their own note and one row per accepted friend. spotify notes use available previews. open the spotify link in the lyrics menu to hear the full song if available. only use audio and lyrics you have permission to use. you keep your rights to your own files.</p><h3>sharing</h3><p>if you turn sharing on, accepted friends can see your selected song and note text. when you request or accept a friendship, both of you see each other’s username, chosen display name and avatar. use a nickname, not contact details. don’t harass others or disrupt the service. turn sharing off at any time in profile.</p><h3>availability</h3><p>this is a preview. service and stored data may change or become unavailable. keep copies of your own music. you can stop using opennote or delete your account in profile.</p>',
  privacy:'<h2>privacy policy</h2><p>effective december 14, 2026</p><h3>your account</h3><p>custom photos and font choices stay on this device.</p><p>opennote stores your username, optional display name, friend requests, friendships, site-specific sign-in identifier, selected avatar, catalog song, note text and preferences on this server. chatgpt manages sign-in. opennote counts recent friend requests to limit spam. opennote does not ask for your chatgpt password.</p><h3>email</h3><p>updates are off by default. updates and verification are separate. requesting a code sends your address to resend for delivery. the code expires after ten minutes. accepted friends see a verification badge, never your address. unverified addresses are cleared after expiry on the next send request. turn off updates and remove the verification email separately to erase both addresses.</p><h3>music on your device</h3><p>imported songs, cover images and lyrics stay in this browser’s local storage and are never uploaded by opennote. they may be accessible to others with access to your device. guest imports, note text, avatar and selected guest song id are shared by guests on this browser. spotify previews load from spotify when available. remove them in the note tab or clear site data.</p><h3>visibility and retention</h3><p>account notes are private unless you enable sharing. friend requests share your username, display name and avatar with the other person. sharing your note makes its text and song visible to accepted friends only. removing a friend ends that access. opennote uses no advertising or analytics trackers. album art and previews load from spotify, which receives your network address. in-app search runs locally. opening a search in spotify sends your search terms to spotify. opennote requests track details from spotify by id. the server stores the id of a selected spotify song. no files are sent. opennote requests lyrics from lrclib for previews using recording ids or song details. if that fails, genius receives the artist and title. for imports, online searches run when you enable them or tap find lyrics. timing adjustments for previews are saved in this browser. hosting infrastructure may process connection data. deleting an account removes its profile and friendships on this server and its imports on this browser. clear site data on any other device separately.</p>'
 };
-policies.privacy+='<h3>spotify sign-in</h3><p>when connected, searches go directly to spotify. access and refresh tokens stay in memory until disconnect, logout or reload. a temporary sign-in challenge is valid for ten minutes.</p>';
+policies.privacy+='<h3>spotify sign-in</h3><p>when connected, searches go directly to spotify. playback permission lets you start a song at a chosen time on your active spotify premium device. access and refresh tokens stay in memory until disconnect, logout or reload. a temporary sign-in challenge is valid for ten minutes.</p>';
 policies.privacy+='<h3>music style and badges</h3><p>your genres are saved with your profile. recent genre tags stay on this device until you reset them or delete your profile here. tapping a genre searches the on-device index. custom badges appear on your profile and next to notes for accepted friends.</p>';
 const policyLinks='<div class="links"><button data-policy="terms">terms of service</button><button data-policy="privacy">privacy policy</button></div>';
 document.addEventListener('click',e=>{
@@ -971,7 +992,7 @@ function auth(){
    e.preventDefault();const form=e.currentTarget,fields=new FormData(form);const submit=form.querySelector('.pill');
    submit.disabled=true;
    try{
-     me=await request('auth',{genres:genres(fields.get('genres')),noteStart:me.spotify?clipStart(me.spotify):0,display:displayName(fields.get('display')||''),name:fields.get('name').toLowerCase(),accepted:fields.has('terms'),noteText:me.noteText,spotifyId:me.spotify?.spotifyId??null,avatar:me.avatar});
+     me=await request('auth',{genres:genres(fields.get('genres')),songStart:me.spotify?.songStart,noteStart:me.spotify?clipStart(me.spotify):0,display:displayName(fields.get('display')||''),name:fields.get('name').toLowerCase(),accepted:fields.has('terms'),noteText:me.noteText,spotifyId:me.spotify?.spotifyId??null,avatar:me.avatar});
      signed=true;enter();await loadLibrary();renderSession();dialog.close();showPage('home');friendLink();toast('hello '+(me.display||me.name));
    }catch(error){form.querySelector('.error').textContent=error.message}
    finally{submit.disabled=false}

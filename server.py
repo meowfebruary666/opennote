@@ -96,6 +96,7 @@ class Preferences(BaseModel):
     model_config = ConfigDict(extra='forbid',strict=True)
     avatar: int = Field(ge=0,le=5)
     song: int = Field(ge=0,le=5)
+    songStart: float | None = Field(default=None,ge=0,lt=86400)
     noteStart: float = Field(default=0,ge=0,lt=30)
     spotifyId: str | None = Field(default=None,pattern=r'^[A-Za-z0-9]{22}$')
     noteText: str | None = Field(default=None, max_length=120)
@@ -114,6 +115,7 @@ class Credentials(BaseModel):
     signup: bool
     avatar: int = Field(ge=0,le=5)
     song: int = Field(ge=0,le=5)
+    songStart: float | None = Field(default=None,ge=0,lt=86400)
     noteStart: float = Field(default=0,ge=0,lt=30)
     spotifyId: str | None = Field(default=None,pattern=r'^[A-Za-z0-9]{22}$')
     noteText: str | None = Field(default=None, max_length=120)
@@ -128,10 +130,10 @@ def token(req):
 def user(db, req):
     return db.execute('SELECT p.* FROM profiles p JOIN sessions s ON p.id=s.uid WHERE s.token=? AND s.expires>?',(token(req),time.time())).fetchone()
 
-def spotify_note(song_id, start):
+def spotify_note(song_id, start, song_start=None):
     if song_id is None:
         return None
-    return json.dumps({'spotifyId':song_id,'noteStart':start},separators=(',',':'))
+    return json.dumps({'spotifyId':song_id,'noteStart':start, **({'songStart':song_start} if song_start is not None else {})},separators=(',',':'))
 
 
 def note_text(value):
@@ -243,7 +245,7 @@ def auth(req:Request, credentials:Credentials):
         with hash_slots:
             check=hashlib.scrypt(pwd.encode(),salt=salt,n=32768,r=8,p=2,maxmem=67108864)
         if credentials.signup:
-            spotify = spotify_note(credentials.spotifyId,credentials.noteStart)
+            spotify = spotify_note(credentials.spotifyId,credentials.noteStart,credentials.songStart)
             try:
                 db.execute('INSERT INTO profiles (name,salt,verifier,avatar,song,spotify,note_text,display,genres) VALUES(?,?,?,?,?,?,?,?,?)',
                            (name,salt,check,credentials.avatar,credentials.song,spotify,note_text(credentials.noteText),display_name(credentials.display),music_genres(credentials.genres)))
@@ -268,7 +270,7 @@ def settings(req:Request,p:Preferences):
     with closing(connect()) as db, db:
         row=user(db,req)
         if not row: raise HTTPException(401,'please log in again.')
-        spotify = spotify_note(p.spotifyId, p.noteStart)
+        spotify = spotify_note(p.spotifyId, p.noteStart,p.songStart)
         text = row['note_text'] if p.noteText is None else note_text(p.noteText)
         db.execute('UPDATE profiles SET avatar=?,song=?,spotify=?,note_text=?,email=?,updates=?,sharing=?,display=?,genres=? WHERE id=?',
                    (p.avatar,p.song,spotify,text,p.email if p.updates else None,p.updates,p.sharing,display,row['genres'] if p.genres is None else music_genres(p.genres),row['id']))

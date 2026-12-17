@@ -148,7 +148,7 @@ with sync_playwright() as pw:
  p.wait_for_selector('#textPreview')
  p.fill('#query','all i need')
  p.click('.use')
- p.fill('#clipStart','2.5')
+ p.fill('#clipStart','122.5')
  p.click('#clipPicker .confirm')
  p.wait_for_selector('#home:not([hidden])')
  assert p.inner_text('#featured .title')=='all i need'
@@ -193,6 +193,9 @@ with sync_playwright() as pw:
  assert 'all i need' in other.inner_text('.note:not(#featured)')
  other.click('.note:not(#featured)')
  assert other.inner_text('#track')=='all i need'
+ other.click("#use")
+ assert other.input_value("#clipStart")=="122.5"
+ other.click("#clipPicker .cancel")
  other.click('#close')
  other.click('[data-page=profile]')
  other.click('.connection button:text-is("remove")')

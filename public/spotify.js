@@ -31,6 +31,7 @@ export function collectionRows(entity,{kind,id}){
    seen.add(key);
    const text=value=>typeof value==='string'?value.slice(0,300).trim().toLowerCase():'';
    tracks.push({id:'spotify-'+key,spotifyId:key,title:text(item.title),artist:text(item.subtitle)||text(entity.subtitle),
+     fullDuration:parseDuration(item.duration/1000),
      album:kind==='album'?text(entity.title):'',preview:true,pending:true,duration:30});
  }
  if(!tracks.length)throw Error('no public tracks found. try a song link.');
@@ -53,6 +54,10 @@ export function searchSpotify(term){
  openSpotify('https://open.spotify.com/search/'+encodeURIComponent(term.trim())+'/tracks');
 }
 
+function parseDuration(value){
+ const seconds=Number(value);
+ return seconds>0&&seconds<=86400?seconds:0;
+}
 // Parse only public track metadata. Never mount page markup or run its scripts.
 export function metadata(id,html){
  if(!valid(id)||typeof html!=='string'||html.length>3000000)throw Error('invalid spotify response.');
@@ -68,7 +73,7 @@ export function metadata(id,html){
  const src=/^https:\/\/p\.scdn\.co\/mp3-preview\/[a-zA-Z0-9]+$/.test(audio)?audio:null;
  return {spotifyId:id,id:'spotify-'+id,title:title.toLowerCase(),artist:artist.toLowerCase(),
    album:(parts[1]||'').toLowerCase(),cover,thumb:cover,store,src,preview:true,bpm:84,lines:[],
-   duration:30,fullDuration:Number(tag('music:duration'))||0};
+   duration:30,fullDuration:parseDuration(tag('music:duration'))};
 }
 const cache=new Map();
 export async function catalog(term,request){
@@ -93,9 +98,9 @@ export async function resolveNote(profile,previews,request){
  const source=previews.find(t=>t.spotifyId===id)||
    (valid(saved.spotifyId)&&saved.title?saved:null)||
    (await catalog('spotify:track:'+id,request).catch(()=>[]))[0];
- profile.spotify=source?{...source,noteStart:saved.spotifyId?saved.noteStart||0:0}:null;
+ profile.spotify=source?{...source,songStart:saved.songStart,noteStart:saved.spotifyId?saved.noteStart||0:0}:null;
  if(!source)profile.spotify={
    spotifyId:id,id:'spotify-'+id,title:'spotify track',artist:'open in spotify ↗',
-   preview:true,store:'https://open.spotify.com/track/'+id,noteStart:saved.spotifyId?saved.noteStart||0:0,duration:30,lines:[]
+   preview:true,store:'https://open.spotify.com/track/'+id,songStart:saved.songStart,noteStart:saved.spotifyId?saved.noteStart||0:0,duration:30,lines:[]
  };
 }
