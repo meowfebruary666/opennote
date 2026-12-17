@@ -90,3 +90,10 @@ const reprise=lines.map(l=>({...l,time:l.time+256}));
 assert.equal(matchCut([...lines,...reprise],[45,301],words),null);
 assert.equal(matchCut(reprise,[45,301],words).offset,301);
 console.log('bloodhail, alternate cuts and ambiguous chorus checks passed');
+
+import {activeLine} from '../public/player.js';
+import {separateVocals} from '../public/recordings.js';
+const sections=timedLines(separateVocals([51.19,54.67,63.13,67.43].map(time=>({time,text:'sample'})),450247),45,30);
+for(const [time,index] of [[0,-1],[6.5,0],[10,1],[14,-1],[19.4,2],[24,3],[28,-1],[15,-1],[8,0]]){
+ assert.equal(activeLine(sections,time,30),index);
+}

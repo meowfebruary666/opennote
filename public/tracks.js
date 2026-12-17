@@ -7,7 +7,7 @@ export function lyrics(text,external=false){
   const source=raw.replace(/\[.*?\]/g,'').trim().toLowerCase();
   const wordMark=/<(\d{1,3}):(\d{1,2}(?:\.\d+)?)>/g;
   let line=source.replace(wordMark,'').trim();
-  if(!line||/^[♪♫]+$/.test(line)){
+  if(!line||/^[♪♫♬🎵🎶\s]+$/u.test(line)||/^(?:instrumental|instrumental break)$/i.test(line)&&marks.length){
     for(const mark of marks)timed.push({time:seconds(mark),silence:true});
     continue;
   }

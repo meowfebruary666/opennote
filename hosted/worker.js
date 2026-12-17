@@ -112,8 +112,9 @@ async function lyrics(q){
  const artistKey=s=>norm(s.replace(/; |, /g,' & '));
  const matches=q.recording?[data]:data.filter(r=>r.artistName&&r.trackName&&norm(r.trackName)===norm(q.title)&&
    [artistKey(r.artistName),artistKey(r.artistName.split(/, |; | & | feat\. /i)[0])].includes(artistKey(q.artist))&&
-   (!q.duration||Math.abs(r.duration-q.duration)<=5)&&(r.syncedLyrics||r.plainLyrics))
+   (!q.duration||Math.abs(r.duration-q.duration)<=5)&&(r.syncedLyrics||r.plainLyrics||r.instrumental===true))
    .sort((a,b)=>Number(!!b.syncedLyrics)-Number(!!a.syncedLyrics)||
+      Number(!!b.plainLyrics)-Number(!!a.plainLyrics)||
       Number(norm(b.albumName||'')===norm(q.album))-Number(norm(a.albumName||'')===norm(q.album))||
       Math.abs(a.duration-q.duration)-Math.abs(b.duration-q.duration)||
       Number(!!b.hasWordSync)-Number(!!a.hasWordSync));
@@ -121,6 +122,7 @@ async function lyrics(q){
  const alternate=matches.find(r=>r!==row&&r.hasWordSync&&r.lyricsfile?.length<=250000&&
    Math.abs(r.duration-row.duration)<=3&&r.lyricsfile!==row.lyricsfile);
  const text=row?.syncedLyrics||row?.plainLyrics;
+ if(!text&&row?.instrumental===true)return {instrumental:true,id:row.id};
  return text&&text.length<=64000?{text,timed:!!row.syncedLyrics,id:row.id,alternate:alternate?.lyricsfile,
    words:row.syncedLyrics&&row.lyricsfile?.length<=250000?row.lyricsfile:undefined}:null;
 }

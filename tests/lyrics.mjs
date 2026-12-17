@@ -109,3 +109,8 @@ assert.deepEqual(transcribedLines(clear.map(([a,b,c])=>[a,b,c,.1])),[]);
 assert.deepEqual(transcribedLines(clear,sample),[]);
 assert.equal(transcribedLines(clear,[{text:'under blue skies'}])[0].time,10);
 console.log('timestamped preview transcription, gaps and uncertain word filtering passed');
+
+const instrumental=await fetchCaption({...track,title:'no vocals',id:'instrumental'},async()=>({lyrics:{id:123,instrumental:true}}));
+assert.equal(instrumental.instrumental,true);
+assert.equal(instrumental.lines.length,0);
+assert.deepEqual(lyrics('[00:01]first\n[00:03]instrumental\n[00:10]second'),[{text:'first',time:1,end:3},{text:'second',time:10}]);

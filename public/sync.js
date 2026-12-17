@@ -1,3 +1,4 @@
+import {vocalEnd} from './player.js';
 import {decodeTrack} from './listen.js';
 import {wordTimes,recording} from './recordings.js';
 import {songInfo} from './lookup.js';
@@ -14,7 +15,7 @@ function windows(track,caption){
    // Preserve the next line boundary even if that line already has words.
    const next=caption.lines[index+1]?.time;
    const anchors=line.anchors?.map(a=>({...a,at:a.at-caption.offset,end:a.end-caption.offset}));
-   let end=(line.end??next)-caption.offset;
+   let end=(vocalEnd(line,next??caption.offset+track.duration)??next)-caption.offset;
    if(!Number.isFinite(end)){
      const last=anchors?.at(-1);
      const finalWord=last&&last.word===line.text.split(/\s+/).length-1;
@@ -48,6 +49,8 @@ function apply(caption,changes){
    const line=caption.lines[index];
    if(!line||line.words||!words.length)continue;
    line.words=words.map(w=>({...w,at:w.at+caption.offset,end:w.end+caption.offset}));
+   const release=line.words.at(-1).end;
+   if(line.end==null&&Number.isFinite(release))line.end=release;
    line.estimated=true;
    caption.estimated=true;
  }

@@ -81,3 +81,9 @@ assert.equal(clipStart({duration:30,noteStart:12.3}),12.3);
 assert.equal(clipStart({duration:30,noteStart:32}),0);
 assert.equal(lyricText('ass',true,albums[0]),'ass');
 assert.equal(lyricText('ass',false,albums[0]),'•••');
+
+const breaks=[{time:1,text:'short line',words:[{at:1,end:2}]},{time:7,text:'second'},{time:23,text:'last',end:27}];
+for(const [time,index] of [[0,-1],[1,0],[2,-1],[7,1],[16,-1],[23,2],[27,-1],[1.5,0]]){
+ assert.equal(activeLine(breaks,time,30),index);
+}
+assert.equal(activeLine([{time:0,text:'held',end:12}],10,30),0);

@@ -54,6 +54,7 @@ export async function lookup(track,clip,request){
  for(const q of candidates){
    try{
      const {lyrics}=await request('lyrics',q);
+     if(lyrics?.instrumental===true)return {instrumental:true,id:lyrics.id};
      if(lyrics?.text?.trim()){
        const result={...lyrics,source:'lrclib',url:'https://lrclib.net/'};
        if(lyrics.timed||q.recording===27195181)return result;

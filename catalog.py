@@ -246,13 +246,15 @@ def lyric_lookup(recording, artist, title, album, duration, hour):
             rows = json.loads(read(base + 'search?' + query))
             matches = [r for r in rows if lyric_key(r['trackName']) == lyric_key(title)
                        and lyric_key(artist) in (lyric_key(r['artistName']), lyric_key(re.split(r', |; | & | feat\. ', r['artistName'])[0]))
-                       and (r.get('syncedLyrics') or r.get('plainLyrics'))
+                       and (r.get('syncedLyrics') or r.get('plainLyrics') or r.get('instrumental') is True)
                        and (not duration or abs(r['duration']-duration) <= 5)]
             if not matches:
                 return None
-            row = min(matches, key=lambda x: (not x.get('syncedLyrics'), lyric_key(x['albumName'])!=lyric_key(album),
+            row = min(matches, key=lambda x: (not x.get('syncedLyrics'), not x.get('plainLyrics'), lyric_key(x['albumName'])!=lyric_key(album),
                                              abs(x['duration']-duration), not x.get('hasWordSync')))
         text = row.get('syncedLyrics') or row.get('plainLyrics')
+        if not text and row.get('instrumental') is True:
+            return dict(instrumental=True,id=row['id'])
         if text and len(text)<=64000:
             result = dict(text=text, timed=bool(row.get('syncedLyrics')), id=row['id'])
             words = row.get('lyricsfile')

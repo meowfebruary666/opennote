@@ -101,6 +101,7 @@ export async function fetchCaption(track,request){
    inspectPreview(track,AbortSignal.timeout(4500)).catch(()=>null):null;
  const result=await cache.get(key);
  if(!result)return null;
+ if(result.instrumental)return {instrumental:true,id:result.id,lines:[],offset:0,checked:true,wordsChecked:true};
  const {text,words}=result;
  let lines=lyrics(text,true);
  if(!lines.length)return null;

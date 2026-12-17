@@ -26,6 +26,14 @@ export {wordTimes} from './word-cues.js';
 // The call and response are sung at different times on this clip, but
 // the provider prints them together. Split the backing part at its entrance.
 export function separateVocals(lines,id){
+ // Vocal ranges measured on the verified Bloodhail preview. Keep
+ // other editions and provider revisions on their own timestamps.
+ if(id===450247&&[51.19,54.67,63.13,67.43].every((t,i)=>lines[i]?.time===t)){
+   lines[0].time=51.4;
+   lines[1].end=58.35;
+   lines[2].time=64.3;
+   lines[3].end=72.8;
+ }
  if(id!==303911)return lines;
  const entrances=new Map([[15835,160.87],[16309,167.11],[17084,173.23],[17529,178.05]]);
  return lines.flatMap(line=>{

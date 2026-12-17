@@ -613,6 +613,7 @@ function syncLyrics(t){
 }
 function syncPrompt(){
  if(!caption)return lyricState;
+ if(caption.instrumental)return 'instrumental';
  if(caption.source==='audio'){
    if(listening)return 'listening for words in this preview…';
    if(caption.lines.length)return 'transcribed on this device. some words may be missing or incorrect.';
@@ -635,7 +636,7 @@ function lyricSheet(){
  dialog.dataset.sheet='lyrics';
  modal('<h2>lyrics</h2><p id="syncHint"></p><div id="lyricActions"></div><div id="lyricRows"></div>');
  $('#syncHint').textContent=prompt;
- if(caption?.offset!=null){
+ if(caption?.offset!=null&&!caption.instrumental){
    const controls=document.createElement('div');
    controls.className='timing';
    const output=document.createElement('output');
@@ -694,7 +695,7 @@ function lyricSheet(){
  if(displayLines.length)action(showLyrics?'hide lyrics':'show lyrics',()=>{
   showLyrics=!showLyrics;textMode();dialog.close();
  });
- if(!rows.length&&!listening&&lyricState!=='finding lyrics…'){
+ if(!rows.length&&!caption?.instrumental&&!listening&&lyricState!=='finding lyrics…'){
   if(track.file)$('#syncHint').textContent=lyricState||'search lrclib and genius by artist and title. your file stays here.';
   action('find lyrics',()=>{loadLyrics(track,playId);lyricSheet()});
  }
@@ -704,7 +705,7 @@ function lyricSheet(){
  }
  if(track.preview)link('apple music ↗',track.store);
  if(caption?.url)link(caption.source+' ↗',caption.url);
- if(!rows.length&&!listening&&lyricState!=='finding lyrics…'){
+ if(!rows.length&&!caption?.instrumental&&!listening&&lyricState!=='finding lyrics…'){
    const {artist,title}=songInfo(track);
    link('search genius ↗','https://genius.com/search?q='+encodeURIComponent(artist+' '+title));
  }
@@ -751,7 +752,8 @@ function tick(){
    lastLine=n;
    const box=$('#lyrics h2');box.replaceChildren();
    const original=originalLyrics(localKey());
-   const phrase=lyricText(lines[n]?.text,original,current)||(lines.length?'•••':current.title);
+   const gap=n<0&&(caption?.instrumental||lines.length>0&&!caption?.fragments&&!caption?.partial&&caption?.source!=='audio');
+   const phrase=lyricText(lines[n]?.text,original,current)||(gap?'instrumental':current.title);
    box.classList.toggle("longTitle",!lines.length&&phrase.length>38);
    box.classList.toggle('dense',phrase.length>44);
    const stamps=lines[n]?.words;
@@ -771,7 +773,7 @@ function tick(){
      if(i+1<words.length&&space)box.append(' ');
    });
    const follow=$('#lyrics p');
-   const next=n<0?lines.find(line=>line.time>t)?.text:(!lines[n].end||lines[n+1]?.time-lines[n].end<1)?lines[n+1]?.text:null;
+   const next=n<0?null:(!lines[n].end||lines[n+1]?.time-lines[n].end<1)?lines[n+1]?.text:null;
    follow.textContent=next&&next!==phrase?lyricText(next,original,current):'';
    if(!reduced.matches && follow.textContent)follow.animate([{opacity:0,transform:'translateY(12px)'},{opacity:.66,transform:'none'}],{duration:600});
  }

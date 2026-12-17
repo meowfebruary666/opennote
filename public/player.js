@@ -1,16 +1,28 @@
 import {icon} from './icons.js';
 
+// Start-only lyrics have no release marker. Bound long holds without
+// moving any later onset. Explicit releases always take priority.
+export function vocalEnd(line,next){
+ if(!line)return;
+ const release=line.end??line.words?.at(-1)?.end;
+ if(Number.isFinite(release))return release;
+ if(!line.text||!Number.isFinite(line.time))return;
+ const count=Math.max(line.text.trim().split(/\s+/).length,
+   (line.text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu)||[]).length);
+ const limit=line.time+Math.min(14,Math.max(4,1.5+count*.65));
+ if(next-limit>1.2)return limit;
+}
+
 export function activeLine(lines,time,length){
  let index=-1;
  for(const line of lines){
    if((line.time??line.fraction*length)>time)break;
    index++;
  }
- const end=lines[index]?.end;
- if(end!=null&&end<=time){
-   const next=lines[index+1];
-   if(!next||(next.time??next.fraction*length)-end>1.2)return -1;
- }
+ const next=lines[index+1];
+ const onset=next?(next.time??next.fraction*length):length;
+ const end=vocalEnd(lines[index],onset);
+ if(end!=null&&end<=time&&(!next||onset-end>1.2))return -1;
  return index;
 }
 
