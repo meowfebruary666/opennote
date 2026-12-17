@@ -454,11 +454,11 @@ async function save(changes){
  renderSession();
 }
 let choosing=false;
-async function choose(track,noteStart=0){
+async function choose(track,noteStart=0,preview=false){
  if(choosing)return;
  choosing=true;
  try{
-   if(track.preview){await save({spotify:{...track,songStart:noteStart,noteStart:0}});delete me.legacySearch}
+   if(track.preview){await save({spotify:{...track,songStart:preview?undefined:noteStart,noteStart:preview?noteStart:0}});delete me.legacySearch}
    else if(me.sharing)await save({sharing:false});
    if(track.file || localNote!==null){
      const rows=locals.map(t=>({...t,selected:t===track,noteStart:t===track?noteStart:0}));
@@ -504,6 +504,7 @@ function stopListening(){
  listening=null;
 }
 function displayCaption(){
+ picker.suggest(current,caption);
  displayLines=caption?.fragments&&caption.offset==null?caption.fragments:
    caption?timedLines(caption.lines,caption.offset,current.duration):current.lines;
  lastLine=-2;textMode();tick();
@@ -657,7 +658,7 @@ function play(track,autoplay=true,choosingTime=false){
  $('#track').textContent=track.title;$('#artist').textContent=track.artist+(track.songStart!=null?' · '+duration(track.songStart):track.preview?(track.src?' · spotify preview':' · spotify'):'');
  applyLettering(matchFont(track,!track.preview||!track.cover));
  $('#lyrics').style.setProperty('--speed',60/track.bpm+'s');
- $('#use').onclick=()=>picker.open(track,start=>choose(track,start));
+ $('#use').onclick=()=>picker.open(track,(start,preview)=>choose(track,start,preview),caption);
  $('#close').focus({preventScroll:true});
  drawPlayer();deviceInfo(track);playback();
  if(autoplay&&!needsSpotify(track))startAudio();

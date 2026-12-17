@@ -130,6 +130,11 @@ def check(page, url):
     page.click('#addNote')
     page.locator('.row', has_text='new person').locator('.use').click()
     assert float(page.get_attribute('#clipStart','max'))>350
+    expect(page.locator('#clipPicker .listen')).to_have_text('listen')
+    page.fill('#clipStart','202')
+    expect(page.locator('#clipPicker .listen')).to_contain_text('spotify')
+    page.click('#clipPicker .highlight')
+    expect(page.locator('#clipPicker .listen')).to_have_text('listen')
     page.fill('#clipStart','283.5')
     page.click('#clipPicker .confirm')
     expect(page.locator('#featured .title')).to_contain_text('new person')

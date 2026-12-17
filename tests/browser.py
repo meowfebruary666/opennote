@@ -334,6 +334,22 @@ with sync_playwright() as pw:
    centered(p)
   assert p.eval_on_selector('#lyrics','el=>el.scrollHeight<=el.clientHeight+1')
   p.click('#close')
+ # A chorus selected from the full transcript must reopen on the preview clock.
+ h=browser()
+ sample='[00:30.00]repeat this phrase\n[00:34.00]another line\n[02:01.50]intro\n[02:03.75]repeat this phrase\n[02:05.00]another line'
+ h.route('**/music/api/lyrics',lambda r:r.fulfill(json={'lyrics':dict(id=33984,timed=True,text=sample)}))
+ h.click('[data-page=music]')
+ h.fill('#query','all i need')
+ h.click('.use')
+ h.wait_for_selector('#clipPicker .highlight:text-is("highlight")')
+ assert h.input_value('#clipStart')=='123.5'
+ h.click('#clipPicker .confirm')
+ h.wait_for_selector('#featured')
+ h.reload()
+ h.click('#featured')
+ h.wait_for_function('()=>document.querySelector("audio").currentTime>=2 && !document.querySelector("audio").paused')
+ h.wait_for_function('()=>document.querySelector("#lyrics h2").innerText.trim()==="repeat this phrase"')
+ h.click('#close')
  assert not errors,errors
  print('browser tests passed')
 server.terminate()

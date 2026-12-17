@@ -93,7 +93,7 @@ in the online player, go to profile, enter your address under verify email and t
 
 ## music and notes
 
-tap + beside a song or the waveform in the player to choose where a note starts. drag the full-song slider or enter seconds if the duration is unknown, then save the note. spotify previews are limited to the available clip. imported tracks use the full file. mobile friends use the in-app friends section.
+tap + beside a song or the waveform in the player to choose where a note starts. new notes suggest repeated lyric phrases or the song title within playable audio. when no timed hook is available, the preview starts at the beginning of the clip. drag the full-song slider or enter seconds if the duration is unknown, then save the note. spotify previews are limited to the available clip. imported tracks use the full file. mobile friends use the in-app friends section.
 
 the lyrics menu’s original lyrics switch shows the provider’s text without the app’s preview masking. the recording and any omissions in the source stay unchanged.
 
