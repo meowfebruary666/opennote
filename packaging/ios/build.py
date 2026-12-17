@@ -1,5 +1,6 @@
 """Build an unsigned iPhone archive with Xcode or LLVM 19."""
 from pathlib import Path
+from check_layout import check_layout
 import platform
 import plistlib
 import subprocess
@@ -53,6 +54,7 @@ exports:
     run('clang-19','-target','arm64-apple-ios16.0','-Os','-fblocks','-fobjc-arc','-c',source,'-o',root/'main.o')
     run('ld64.lld-19','-arch','arm64','-platform_version','ios','16.0','17.0',
         '-no_adhoc_codesign','-o',binary,root/'main.o',*stubs)
+check_layout(binary.read_bytes())
 binary.chmod(0o755)
 for size,scale in [(120,2),(180,3)]:
     icon = app/f'Icon60@{scale}x.png'
@@ -62,7 +64,7 @@ for size,scale in [(120,2),(180,3)]:
         run('convert','public/opennote-512.png','-resize',str(size),icon)
 info = dict(CFBundleName='opennote', CFBundleDisplayName='opennote',
     CFBundleExecutable='Opennote',CFBundleIdentifier='app.opennote.notes',
-    CFBundleShortVersionString='1.0.0',CFBundleVersion='18',CFBundlePackageType='APPL',
+    CFBundleShortVersionString='1.0.0',CFBundleVersion='19',CFBundlePackageType='APPL',
     CFBundleURLTypes=[dict(CFBundleURLName='spotify',CFBundleURLSchemes=['app.opennote.notes'])],
     CFBundleInfoDictionaryVersion='6.0',CFBundleDevelopmentRegion='en',LSRequiresIPhoneOS=True,
     NSPhotoLibraryUsageDescription='choose a picture for your profile or song artwork.',

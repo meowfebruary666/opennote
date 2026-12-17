@@ -4,7 +4,12 @@ typedef struct { double x, y, width, height; } CGRect;
 @class NSURL, UIScene, UIWindowScene, UISceneSession, UISceneConnectionOptions;
 @class UIApplication, NSDictionary, NSString;
 __attribute__((objc_root_class))
-@interface NSObject
+// Match the arm64 NSObject header. Omitting isa puts synthesized fields
+// inside the runtime's class pointer when Clang folds their offsets.
+@interface NSObject {
+@private
+    Class isa;
+}
 + (instancetype)alloc;
 - (instancetype)init;
 @end
