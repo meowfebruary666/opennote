@@ -1,7 +1,7 @@
 import {editContacts} from './friends.js';
 import {genres} from '../public/taste.js';
 import {symbols,badgeLabel} from '../public/badges.js';
-import {library} from '../public/tracks.js';
+import {library,radiohead,albums} from '../public/tracks.js';
 
 // Keep a non-exportable session key in the app's IndexedDB until logout.
 const encoder=new TextEncoder();
@@ -34,8 +34,11 @@ async function open(name,key,record){
  const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(record.iv),additionalData:encoder.encode(name)},
    key,decode(record.data));
  const profile=JSON.parse(new TextDecoder().decode(bytes));
- if(!('spotify' in profile))profile.spotify=profile.apple??null;
- delete profile.apple;
+ if(!('apple' in profile)){
+   const saved=profile.spotify;
+   const ids={'4Na0siMtWOW9pJoWJ1Ponv': 1097861833, '6MXXY2eiWkpDCezVCc0cMH': 1442846038, '52ojopYMUzeNcudsoz7O9D': 1440838708, '5Qv2Nby1xTr9pQyjkrc94J': 1109715293};
+   profile.apple=saved?.appleId?saved:[radiohead,...albums].find(t=>t.appleId===ids[saved?.spotifyId])??null;
+ }
  return profile;
 }
 function read(name){
@@ -75,7 +78,7 @@ function signedIn(){
  if(!active)throw Error('log in again to continue.');
  return active;
 }
-async function authenticate({name,display,genres:choices,password,signup,accepted,avatar,noteText,spotify,photo}){
+async function authenticate({name,display,genres:choices,password,signup,accepted,avatar,noteText,apple,photo}){
  name=name.trim().toLowerCase();
  if(!/^[a-z0-9_]{3,20}$/.test(name))throw Error('use 3–20 letters, numbers or underscores.');
  if(password.length<10||password.length>128)throw Error('use 10–128 characters for your password.');
@@ -88,7 +91,7 @@ async function authenticate({name,display,genres:choices,password,signup,accepte
  const key=await cipher(secret);
  const account={name,key,salt};
  if(signup){
-   account.profile={genres:genres(choices),name,avatar,noteText,spotify,photo,display,library:encode(random(18)),sharing:false,updates:false,email:'',song:0};
+   account.profile={genres:genres(choices),name,avatar,noteText,apple,photo,display,library:encode(random(18)),sharing:false,updates:false,email:'',song:0};
    const saved=await seal(account,account.profile);
    if(read(name))throw Error('that username is already on this device.');
    localStorage.setItem(profileKey(name),saved);
@@ -144,8 +147,8 @@ export async function accountRequest(path,data){
    return {};
  }
  if(path==='settings'){
-   const {avatar,display,noteText,spotify,photo}=data;
-   const profile={...account.profile,avatar,display,spotify,photo,noteText:noteText??account.profile.noteText};
+   const {avatar,display,noteText,apple,photo}=data;
+   const profile={...account.profile,avatar,display,apple,photo,noteText:noteText??account.profile.noteText};
    if(data.genres!==undefined)profile.genres=genres(data.genres);
    await storeProfile(account,profile);
    return localProfile(account);

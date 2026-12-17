@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://p.scdn.co; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; img-src 'self' blob: data: https://i.scdn.co; media-src 'self' blob: https://p.scdn.co">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; img-src 'self' blob: data: https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com; media-src 'self' blob: https://audio-ssl.itunes.apple.com">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#09090a">
 <meta name="apple-mobile-web-app-title" content="opennote">
@@ -13,7 +13,7 @@
 <link rel="manifest" href="app.webmanifest">
 <link rel="preload" href="fonts/fredoka.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="style.css">
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=2"></script>
 </head>
 <body>
 <header>
@@ -28,12 +28,12 @@
 <section id="music" hidden>
 <div class="noteHeading"><h1>note</h1><button id="writeText" class="text">add text</button></div>
 <button id="textPreview" hidden></button>
-<div class="tools"><label class="search"><span data-icon="search"></span><input id="query" type="search" enterkeyhint="search" maxlength="512" placeholder="search spotify" aria-label="search by song, artist or spotify link" autocapitalize="off" autocomplete="off"></label><button class="pill" id="import"><span data-icon="plus"></span>import</button></div>
-<div class="catalogActions"><button id="catalog" class="text" hidden>search</button><button id="fullCatalog" class="text" hidden>more on spotify ↗</button></div>
-<p class="searchHelp">search by title or artist, or paste a spotify track, album, playlist or artist link.</p>
+<div class="tools"><label class="search"><span data-icon="search"></span><input id="query" type="search" enterkeyhint="search" maxlength="512" placeholder="search apple music" aria-label="search by song, artist or apple music link" autocapitalize="off" autocomplete="off"></label><button class="pill" id="import"><span data-icon="plus"></span>import</button></div>
+<button id="catalog" class="text" hidden>search apple music</button>
+<p class="searchHelp">enter a song or artist, or paste an apple music link. tap + to set your note.</p>
 <p id="searchStatus" role="status" hidden></p>
 <div id="results"></div>
-<p class="hint">tap a song to listen. spotify previews depend on availability.</p>
+<p class="hint">tap a song to listen. apple music tracks play as short previews.</p>
 </section>
 <section id="profile" hidden>
 <h1>profile</h1>
@@ -59,7 +59,7 @@
 </div>
 <div class="credit">
 <button id="use" class="icon" aria-label="set as my note"></button>
-<div><strong id="track"></strong><small id="artist"></small><button id="fullTrack" hidden>play on spotify ↗</button><button id="syncStatus" hidden></button></div>
+<div><strong id="track"></strong><small id="artist"></small><button id="syncStatus" hidden></button></div>
 <button id="wordsButton" class="icon" aria-label="lyrics and timing" aria-haspopup="dialog">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14q2 0 2 2v10q0 2-2 2H10l-5 4v-4q-2 0-2-2V6q0-2 2-2Z"/><path d="M7 9h10M7 13h7"/></svg>
 </button>

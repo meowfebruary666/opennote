@@ -6,7 +6,7 @@ import {loadLettering,matchFont,variation,preferredFont,setFont} from '../public
 
 const storage=new Map();
 globalThis.localStorage={removeItem:k=>storage.delete(k),getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
-const track={preview:true,title:'daylight (feat. a guest)',artist:'sample artist',fullDuration:180,duration:30,id:'spotify-42'};
+const track={preview:true,title:'daylight (feat. a guest)',artist:'sample artist',fullDuration:180,duration:30,id:'apple-42'};
 assert.equal(geniusPath(songInfo(track)),'Sample-artist-daylight-lyrics');
 assert.equal(lyrics('one\ntwo')[1].text,'two');
 const queries=[];
@@ -33,7 +33,7 @@ assert.equal((await fetchCaption({...track,src:'changed.m4a'},()=>assert.fail())
 assert.equal(songInfo({...track,fullDuration:undefined}).duration,0);
 
 loadLettering('test-account');
-const tracks=Array.from({length:500},(_,id)=>({...track,id:'spotify-'+id,spotifyId:String(id+1).padStart(22,'0')}));
+const tracks=Array.from({length:500},(_,id)=>({...track,id:'apple-'+id,appleId:id+1}));
 const choices=tracks.map(t=>[matchFont(t,true),variation(t)]);
 assert.equal(new Set(choices.map(c=>JSON.stringify(c))).size,tracks.length);
 setFont(tracks[42],8);
@@ -65,7 +65,7 @@ import {alignPreview} from '../public/captions.js';
 import {wordTimes,recording} from '../public/recordings.js';
 import {radiohead} from '../public/tracks.js';
 assert.equal(recording(radiohead)[0],34274747);
-assert.equal(recording({...radiohead,src:'https://p.scdn.co/mp3-preview/replaced'}),null);
+assert.equal(recording({...radiohead,src:'https://audio-ssl.itunes.apple.com/itunes-assets/replaced.m4a'}),null);
 const sample=lyrics('[00:02.00]old opening line\n[00:45.00]hold the light\n[00:49.00]over the hill\n[00:53.00]colors turn gold');
 wordTimes(sample,"- text: hold the light\n  start_ms: 45010\n  words:\n  - text: 'hold '\n    start_ms: 45010\n  - text: 'the '\n    start_ms: 45630\n  - text: light\n    start_ms: 46300");
 assert.equal(sample[1].words[1].at,45.63);
@@ -74,7 +74,7 @@ const speech='hold the light over the hill colors turn gold'.split(' ').map((w,i
  return [start,start+.5,' '+w,.9];
 });
 assert.equal(matchPreview(sample,true,speech).offset,44);
-const later={...track,id:'spotify-10',src:'later.m4a',title:'late verse'};
+const later={...track,id:'apple-10',src:'later.m4a',title:'late verse'};
 const fixture=async()=>({lyrics:{text:'[00:02.00]old opening line\n[00:45.00]hold the light\n[00:49.00]over the hill\n[00:53.00]colors turn gold',id:998}});
 const late=await fetchCaption(later,fixture);
 assert.equal(alignPreview(later,late,speech),true);

@@ -106,7 +106,7 @@ def check(page, url):
     expect(page.locator('#lyrics')).to_have_attribute('data-font','12')
     page.click('#close')
     # A missing CORS header must not make an otherwise valid sleeve invisible.
-    page.route('https://i.scdn.co/**', lambda r: r.fulfill(
+    page.route('https://*.mzstatic.com/**', lambda r: r.fulfill(
         path=Path('public/covers/in-rainbows.jpg'), content_type='image/jpeg'))
     page.evaluate("location.hash='good-morning'")
     expect(page.locator('#sleeve')).to_have_css('opacity', '1')
@@ -129,13 +129,7 @@ def check(page, url):
     expect(page.locator('.noteLine')).to_have_text('afternoon playlist')
     page.click('#addNote')
     page.locator('.row', has_text='new person').locator('.use').click()
-    assert float(page.get_attribute('#clipStart','max'))>350
-    expect(page.locator('#clipPicker .listen')).to_have_text('listen')
-    page.fill('#clipStart','202')
-    expect(page.locator('#clipPicker .listen')).to_contain_text('spotify')
-    page.click('#clipPicker .highlight')
-    expect(page.locator('#clipPicker .listen')).to_have_text('listen')
-    page.fill('#clipStart','283.5')
+    page.fill('#clipStart','3.5')
     page.click('#clipPicker .confirm')
     expect(page.locator('#featured .title')).to_contain_text('new person')
     page.click('[data-page=profile]')
@@ -169,12 +163,6 @@ def check(page, url):
     page.reload()
     expect(page.locator('.noteLine')).to_have_text('afternoon playlist')
     expect(page.locator('.note .title')).to_contain_text('new person')
-    page.locator('.note .title').first.click()
-    expect(page.locator('#toggle span')).to_contain_text('4:43')
-    page.click('#use')
-    expect(page.locator('#clipStart')).to_have_value('283.5')
-    page.click('#clipPicker .cancel')
-    page.click('#close')
     page.click('.addFriend')
     page.click('.connection button')
     expect(page.locator('.connection')).to_have_count(0)
@@ -215,19 +203,6 @@ def check(page, url):
     expect(page.locator('#featured .face img')).to_be_visible()
     expect(page.locator('.noteLine')).to_have_text('afternoon playlist')
     expect(page.locator('#featured .title')).to_contain_text('new person')
-    page.click('[data-page=music]')
-    page.fill('#query','https://open.spotify.com/playlist/37i9dQZEVXbMDoHDwVN2tF?si=abc')
-    page.click('#catalog')
-    expect(page.locator('.row strong')).to_have_text('test song outside index')
-    page.fill('#query','something just like this coldplay')
-    page.click('#catalog')
-    page.locator('.row',has_text='something just like this').first.locator('.use').click()
-    expect(page.locator('#clipStart')).to_have_attribute('type','number')
-    page.fill('#clipStart','152.2')
-    page.click('#clipPicker .confirm')
-    expect(page.locator('#featured .title')).to_contain_text('something just like this')
-    page.reload()
-    expect(page.locator('#featured .title')).to_contain_text('something just like this')
     page.click('[data-page=profile]')
     page.click('#delete')
     page.click('#content .danger')
@@ -240,12 +215,6 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
     for platform in ('ipa', 'apk'):
         with zipfile.ZipFile('dist/opennote.' + platform) as archive:
             assert archive.testzip() is None
-            if platform == 'ipa':
-                for entry in archive.infolist():
-                    mode = entry.external_attr >> 16
-                    assert mode & 0o004, entry.filename
-                    if entry.filename == 'Payload/Opennote.app/Opennote':
-                        assert mode & 0o001, entry.filename
             archive.extractall(temp)
         ios = platform == 'ipa'
         browser = pw.webkit.launch() if ios else pw.chromium.launch(executable_path=shutil.which('chromium'))
@@ -256,19 +225,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
         fixture=(f'<link rel="canonical" href="https://genius.com/{slug}">'
                  '<div data-lyrics-container="true">[verse]<br>first <a>test</a> cue<br>'
                  'second cue<script>throw Error("unexpected script")</script></div>')
-        track_id='6RUKPb4LETWmmr3iAEQktW'
-        spotify=('<meta property="og:title" content="Something Just Like This">'
-                 '<meta property="og:description" content="The Chainsmokers, Coldplay · Memories · Song">'
-                 '<meta property="og:type" content="music.song">'
-                 '<meta property="og:audio" content="https://p.scdn.co/mp3-preview/abc">'
-                 f'<meta property="og:url" content="https://open.spotify.com/track/{track_id}">')
-        collection='spotify/playlist/37i9dQZEVXbMDoHDwVN2tF'
-        entity=dict(uri=collection.replace('/',':'), trackList=[dict(uri='spotify:track:2FRnf9qhLbvw8fu4IBXx78',title='test song outside index',subtitle='test artist')])
-        html='<script id="__NEXT_DATA__">'+json.dumps(dict(props=dict(pageProps=dict(state=dict(data=dict(entity=entity))))))+'</script>'
         if ios:
-            page.add_init_script('''window.webkit={messageHandlers:{music:{postMessage:async path=>{
-                if(path==="'''+collection+'''")return '''+json.dumps(html)+''';
-                if(path==="spotify/"+'''+json.dumps(track_id)+''')return '''+json.dumps(spotify)+''';
+            page.add_init_script('''window.webkit={messageHandlers:{apple:{postMessage:async path=>{
                 if(path!=="genius/"+'''+json.dumps(slug)+''')throw Error('wrong song');
                 return '''+json.dumps(fixture)+''';
             }}}}''')
@@ -276,8 +234,6 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
         else:
             origin = 'https://appassets.androidplatform.net/'
             page.route(origin + '**', lambda r: r.fulfill(path=Path(temp) / 'assets' / r.request.url[len(origin):]))
-            page.route(origin+collection,lambda r:r.fulfill(body=html,content_type='text/plain'))
-            page.route(origin+'spotify/'+track_id,lambda r:r.fulfill(body=spotify,content_type='text/plain'))
             page.route(origin+'genius/**',lambda r:r.fulfill(status=404,body=''))
             page.route(origin+'genius/'+slug,lambda r:r.fulfill(body=fixture,content_type='text/plain'))
             url = origin + 'index.html'

@@ -17,7 +17,7 @@ from fastapi.responses import RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 import uvicorn
-from catalog import router as catalog_router
+from catalog import router as catalog_router, lookup
 
 root = Path(__file__).parent.resolve()
 dbfile = Path(os.getenv("OPENNOTE_DB", Path.home()/".opennote"/"accounts.sqlite3"))
@@ -61,11 +61,11 @@ with closing(connect()) as db:
         db.execute("ALTER TABLE profiles ADD COLUMN badges TEXT NOT NULL DEFAULT '[]'")
     if 'note_text' not in columns:
         db.execute("ALTER TABLE profiles ADD COLUMN note_text TEXT NOT NULL DEFAULT ''")
-    if 'spotify' not in columns:
-        if 'apple' in columns:
-            db.execute("ALTER TABLE profiles RENAME COLUMN apple TO spotify")
-        else:
-            db.execute("ALTER TABLE profiles ADD COLUMN spotify TEXT")
+    if 'apple' not in columns:
+        db.execute("ALTER TABLE profiles ADD COLUMN apple TEXT")
+        if 'spotify' in columns:
+            db.execute("""UPDATE profiles SET apple=spotify WHERE json_valid(spotify)
+                       AND json_type(spotify,'$.appleId')='integer'""")
     if 'display' not in columns:
         db.execute("ALTER TABLE profiles ADD COLUMN display TEXT NOT NULL DEFAULT ''")
 
@@ -86,7 +86,7 @@ async def protect(req:Request, call_next):
     response = await call_next(req)
     if req.url.path.startswith('/music'):
         response.headers.update({
-         'Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data: https://i.scdn.co; connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://p.scdn.co; media-src 'self' blob: https://p.scdn.co; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
+         'Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data: https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com; connect-src 'self' https://audio-ssl.itunes.apple.com; media-src 'self' blob: https://audio-ssl.itunes.apple.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
          'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
          'Permissions-Policy':'microphone=(), camera=(), geolocation=()'})
     if api: response.headers['Cache-Control']='no-store'
@@ -96,9 +96,8 @@ class Preferences(BaseModel):
     model_config = ConfigDict(extra='forbid',strict=True)
     avatar: int = Field(ge=0,le=5)
     song: int = Field(ge=0,le=5)
-    songStart: float | None = Field(default=None,ge=0,lt=86400)
     noteStart: float = Field(default=0,ge=0,lt=30)
-    spotifyId: str | None = Field(default=None,pattern=r'^[A-Za-z0-9]{22}$')
+    appleId: int | None = Field(default=None, ge=1, lt=10**12)
     noteText: str | None = Field(default=None, max_length=120)
     genres: str | None = Field(default=None,max_length=120)
     display: str = Field(default='',max_length=24)
@@ -115,9 +114,8 @@ class Credentials(BaseModel):
     signup: bool
     avatar: int = Field(ge=0,le=5)
     song: int = Field(ge=0,le=5)
-    songStart: float | None = Field(default=None,ge=0,lt=86400)
     noteStart: float = Field(default=0,ge=0,lt=30)
-    spotifyId: str | None = Field(default=None,pattern=r'^[A-Za-z0-9]{22}$')
+    appleId: int | None = Field(default=None, ge=1, lt=10**12)
     noteText: str | None = Field(default=None, max_length=120)
     accepted: bool = False
 
@@ -130,10 +128,13 @@ def token(req):
 def user(db, req):
     return db.execute('SELECT p.* FROM profiles p JOIN sessions s ON p.id=s.uid WHERE s.token=? AND s.expires>?',(token(req),time.time())).fetchone()
 
-def spotify_note(song_id, start, song_start=None):
+def apple_note(song_id, start, previous=None):
     if song_id is None:
         return None
-    return json.dumps({'spotifyId':song_id,'noteStart':start, **({'songStart':song_start} if song_start is not None else {})},separators=(',',':'))
+    if previous and json.loads(previous)['appleId'] == song_id:
+        return json.dumps({**json.loads(previous),"noteStart":start})
+    # The client is only allowed to choose an ID. Resolve all URLs server-side.
+    return json.dumps({**lookup(song_id),"noteStart":start}, separators=(',', ':'))
 
 
 def note_text(value):
@@ -157,7 +158,7 @@ def role(row):
 
 def view(row):
     if row is None: return None
-    return dict(genres=row['genres'],role=role(row),badges=json.loads(row['badges']),noteText=row['note_text'],spotify=json.loads(row['spotify']) if row['spotify'] else None,
+    return dict(genres=row['genres'],role=role(row),badges=json.loads(row['badges']),noteText=row['note_text'],apple=json.loads(row['apple']) if row['apple'] else None,
                 display=row['display'],library=hashlib.sha256(row['salt']).hexdigest(),name=row['name'],avatar=row['avatar'],song=row['song'],email=row['email'] or '',
                 updates=bool(row['updates']),sharing=bool(row['sharing']))
 
@@ -170,7 +171,7 @@ def contacts(db, uid):
     rows = db.execute("""
         SELECT p.name, p.avatar, p.display, CASE WHEN f.accepted=1 THEN p.badges END AS badges,
           CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.song END AS song,
-          CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.spotify END AS spotify,
+          CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.apple END AS apple,
           CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.note_text ELSE '' END AS noteText,
           CASE WHEN f.accepted=1 THEN 'friend'
                WHEN f.sender=? THEN 'sent' ELSE 'received' END AS status
@@ -178,7 +179,7 @@ def contacts(db, uid):
         ON p.id=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END
         WHERE f.sender=? OR f.recipient=? ORDER BY f.rowid DESC
         """, (uid,)*4)
-    return [{**row, 'badges':json.loads(row['badges'] or '[]'), 'spotify': json.loads(row['spotify']) if row['spotify'] else None} for row in rows]
+    return [{**row, 'badges':json.loads(row['badges'] or '[]'), 'apple': json.loads(row['apple']) if row['apple'] else None} for row in rows]
 
 @app.get('/music/api/notes')
 def notes(req:Request):
@@ -245,10 +246,10 @@ def auth(req:Request, credentials:Credentials):
         with hash_slots:
             check=hashlib.scrypt(pwd.encode(),salt=salt,n=32768,r=8,p=2,maxmem=67108864)
         if credentials.signup:
-            spotify = spotify_note(credentials.spotifyId,credentials.noteStart,credentials.songStart)
+            apple = apple_note(credentials.appleId,credentials.noteStart)
             try:
-                db.execute('INSERT INTO profiles (name,salt,verifier,avatar,song,spotify,note_text,display,genres) VALUES(?,?,?,?,?,?,?,?,?)',
-                           (name,salt,check,credentials.avatar,credentials.song,spotify,note_text(credentials.noteText),display_name(credentials.display),music_genres(credentials.genres)))
+                db.execute('INSERT INTO profiles (name,salt,verifier,avatar,song,apple,note_text,display,genres) VALUES(?,?,?,?,?,?,?,?,?)',
+                           (name,salt,check,credentials.avatar,credentials.song,apple,note_text(credentials.noteText),display_name(credentials.display),music_genres(credentials.genres)))
             except sqlite3.IntegrityError:
                 raise HTTPException(409,'that username is taken.')
             row=db.execute('SELECT * FROM profiles WHERE name=?',(name,)).fetchone()
@@ -270,10 +271,10 @@ def settings(req:Request,p:Preferences):
     with closing(connect()) as db, db:
         row=user(db,req)
         if not row: raise HTTPException(401,'please log in again.')
-        spotify = spotify_note(p.spotifyId, p.noteStart,p.songStart)
+        apple = apple_note(p.appleId, p.noteStart, row['apple'])
         text = row['note_text'] if p.noteText is None else note_text(p.noteText)
-        db.execute('UPDATE profiles SET avatar=?,song=?,spotify=?,note_text=?,email=?,updates=?,sharing=?,display=?,genres=? WHERE id=?',
-                   (p.avatar,p.song,spotify,text,p.email if p.updates else None,p.updates,p.sharing,display,row['genres'] if p.genres is None else music_genres(p.genres),row['id']))
+        db.execute('UPDATE profiles SET avatar=?,song=?,apple=?,note_text=?,email=?,updates=?,sharing=?,display=?,genres=? WHERE id=?',
+                   (p.avatar,p.song,apple,text,p.email if p.updates else None,p.updates,p.sharing,display,row['genres'] if p.genres is None else music_genres(p.genres),row['id']))
         return view(user(db,req))
 
 class Badge(BaseModel):

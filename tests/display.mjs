@@ -81,14 +81,3 @@ assert.equal(clipStart({duration:30,noteStart:12.3}),12.3);
 assert.equal(clipStart({duration:30,noteStart:32}),0);
 assert.equal(lyricText('ass',true,albums[0]),'ass');
 assert.equal(lyricText('ass',false,albums[0]),'•••');
-
-const {highlight,needsSpotify}=await import('../public/player.js');
-const demo={title:'stay here',spotifyId:'fixture',src:'preview',duration:30,fullDuration:180};
-const transcript={timed:true,offset:70,lines:['intro','stay here','through the night','verse','stay here','through the night'].map((text,i)=>({text,time:[0,28,32,70,76.25,79][i]}))};
-assert.deepEqual(highlight(demo,transcript),{position:6,preview:true,matched:true});
-assert.equal(highlight({...demo,src:null},transcript).position,27.8);
-assert.equal(highlight({...demo,title:'other'},transcript).position,6);
-assert.equal(highlight(demo,{...transcript,offset:null}).position,0);
-assert.equal(highlight(demo,{...transcript,offset:49}).matched,false);
-assert.equal(needsSpotify({...demo,noteStart:6}),false);
-assert.ok(needsSpotify({...demo,songStart:76}));

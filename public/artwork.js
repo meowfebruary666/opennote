@@ -63,7 +63,7 @@ function songSeed(key){
  return seed>>>0;
 }
 function recordingKey(track){
- const value=track.spotifyId?'spotify-'+track.spotifyId:track.id||songKey(track);
+ const value=track.appleId?'apple-'+track.appleId:track.id||songKey(track);
  return songSeed(value).toString(36)+'-'+songSeed(value+'|'+value.length).toString(36);
 }
 export function variation(track){

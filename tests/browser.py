@@ -3,9 +3,16 @@ from pathlib import Path
 import secrets,sys
 import os, shutil, tempfile, subprocess, time, urllib.request, atexit
 temp = tempfile.TemporaryDirectory()
-# Keep the account and sharing tests independent of Spotify's availability.
+# Keep the account and sharing tests independent of Apple's availability.
 stub = '''
 import server, uvicorn
+def lookup(song_id):
+ assert song_id==1109715293
+ return dict(appleId=song_id,id="apple-1109715293",albumId=1109714933,artist="radiohead",
+             album="in rainbows",title="all i need",bpm=88,preview=True,lines=[],duration=30,
+             cover="covers/in-rainbows.jpg",src="https://audio-ssl.itunes.apple.com/itunes-assets/example.m4a",
+             store="https://music.apple.com/us/album/1109714933?i=1109715293")
+server.lookup=lookup
 uvicorn.run(server.app,host="127.0.0.1",port=3123,access_log=False)
 '''
 server = subprocess.Popen([sys.executable,'-c',stub], env={**os.environ,'OPENNOTE_DB':temp.name+'/accounts.sqlite3','PORT':'3123'})
@@ -27,7 +34,7 @@ with sync_playwright() as pw:
   p=b.new_page(viewport=dict(width=390,height=844),reduced_motion='reduce')
   p.set_default_timeout(3800)
   p.on('pageerror',lambda e: errors.append(str(e)))
-  p.route("https://p.scdn.co/**",lambda route:route.fulfill(path="tests/fixtures/import.mp3",content_type="audio/mpeg"))
+  p.route("https://audio-ssl.itunes.apple.com/**",lambda route:route.fulfill(path="tests/fixtures/import.mp3",content_type="audio/mpeg"))
   p.route("**/music/api/lyrics",lambda route:route.fulfill(json={'lyrics':None}))
   p.goto(url)
   p.click('#welcome .guest')
@@ -96,46 +103,7 @@ with sync_playwright() as pw:
  p.reload()
  p.click('#addNote')
  assert p.locator('.row').count()==4
- assert p.locator('.row small').all_inner_texts() and all('spotify preview' in text for text in p.locator('.row small').all_inner_texts())
- assert p.evaluate("""async()=>{
-  const {metadata,spotifyId,resolveNote}=await import('./spotify.js');
-  const id='6RUKPb4LETWmmr3iAEQktW', url='https://open.spotify.com/track/'+id;
-  if(spotifyId('spotify:track:'+id)!==id||spotifyId(url+'?si=test')!==id)return false;
-  try{spotifyId(url.replace('.com/','.com.invalid/'));return false}catch{}
-  const meta=(name,value)=>'<meta property="'+name+'" content="'+value+'">';
-  const html=meta('og:url',url)+meta('og:title','sample')+meta('og:description','artist')+
-    meta('og:type','music.song')+meta('og:audio','https://invalid.example/file');
-  const profile={spotify:{spotifyId:id,noteStart:3}};
-  await resolveNote(profile,[],async()=>{throw Error()});
-  return !metadata(id,html).src&&profile.spotify.store===url&&profile.spotify.noteStart===3;
- }"""
- )
- p.fill('#query','karma police radiohead')
- p.click('#catalog')
- p.wait_for_selector('.row strong:text-is("karma police")')
- assert len(p.context.pages)==1
- assert p.is_visible('#fullCatalog')
- assert p.evaluate("""async()=>{
-   const {resolveNote}=await import('./spotify.js');
-   const p={spotify:{appleId:123,title:'Karma Police',artist:'Radiohead',album:'OK Computer',noteStart:5}};
-   await resolveNote(p,[],async()=>{throw Error()});
-   return p.spotify.spotifyId==='63OQupATfueTdZMWTxW03A'&&p.spotify.noteStart===0;
- }""")
- p.fill('#query','love')
- p.click('#catalog')
- p.wait_for_selector('.moreSongs')
- assert p.locator('.row').count()==24
- p.click('.moreSongs')
- assert p.locator('.row').count()>24
- playlist='37i9dQZEVXbMDoHDwVN2tF'
- p.route('**/music/api/spotify',lambda r:r.fulfill(json={'uri':'spotify:playlist:'+playlist,'trackList':[dict(uri='spotify:track:2FRnf9qhLbvw8fu4IBXx78',title='a missing record',subtitle='sample')]}))
- p.fill('#query','spotify:playlist:'+playlist)
- p.click('#catalog')
- p.wait_for_selector('.row strong:text-is("a missing record")')
- p.fill('#query','missing record')
- p.click('#catalog')
- p.wait_for_selector('.row strong:text-is("a missing record")')
- p.unroute('**/music/api/spotify')
+ assert p.locator('.row small').all_inner_texts() and all('apple music preview' in text for text in p.locator('.row small').all_inner_texts())
  p.fill('#query','afterglow')
  assert p.locator('.row').count()==0
  p.click('[data-page=home]')
@@ -148,7 +116,7 @@ with sync_playwright() as pw:
  p.wait_for_selector('#textPreview')
  p.fill('#query','all i need')
  p.click('.use')
- p.fill('#clipStart','122.5')
+ p.fill('#clipStart','2.5')
  p.click('#clipPicker .confirm')
  p.wait_for_selector('#home:not([hidden])')
  assert p.inner_text('#featured .title')=='all i need'
@@ -193,9 +161,6 @@ with sync_playwright() as pw:
  assert 'all i need' in other.inner_text('.note:not(#featured)')
  other.click('.note:not(#featured)')
  assert other.inner_text('#track')=='all i need'
- other.click("#use")
- assert other.input_value("#clipStart")=="122.5"
- other.click("#clipPicker .cancel")
  other.click('#close')
  other.click('[data-page=profile]')
  other.click('.connection button:text-is("remove")')
@@ -286,10 +251,10 @@ with sync_playwright() as pw:
   query=route.request.post_data_json
   if 'recording' not in query:
    assert query['artist'] and query['title'] and 'file' not in query
-   words="- text: first cue\n  start_ms: 84700\n  end_ms: 86650\n  words:\n  - text: first\n    start_ms: 84700\n  - text: cue\n    start_ms: 85750"
-   return route.fulfill(json={'lyrics':dict(id=8,timed=True,text='[01:24.70]first cue',alternate=words)})
+   words="- text: first cue\n  start_ms: 30050\n  end_ms: 32000\n  words:\n  - text: first\n    start_ms: 30050\n  - text: cue\n    start_ms: 31100"
+   return route.fulfill(json={'lyrics':dict(id=8,timed=True,text='[00:30.05]first cue',alternate=words)})
   recording=query['recording']
-  offset={34274747:84.7,571255:130.3,303911:170.47,33984:121.5}[recording]
+  offset={34274747:30.05,571255:44.7,303911:153,33984:29.8}[recording]
   def mark(t):return f'[{int(t//60):02d}:{t%60:05.2f}]'
   text=mark(offset)+'first cue\n'+mark(offset+2)+'second cue'
   route.fulfill(json={'lyrics':dict(id=recording,timed=True,text=text)})
@@ -297,10 +262,6 @@ with sync_playwright() as pw:
  p.goto(url+'?preview=exit-music')
  p.wait_for_selector('#player.lightCover #lyrics[aria-label=lyrics]')
  assert 'exit music' in p.inner_text('#track')
- assert p.is_visible('#fullTrack')
- p.evaluate("window.linkCapture='';HTMLAnchorElement.prototype.click=function(){window.linkCapture=this.href}")
- p.click('#fullTrack')
- assert p.evaluate('window.linkCapture')=='https://open.spotify.com/track/4Na0siMtWOW9pJoWJ1Ponv'
  assert p.inner_text('#lyrics h2').strip()=='first cue'
  check_caption(p,'manrope')
  assert p.eval_on_selector('audio','a=>a.paused')
@@ -318,12 +279,12 @@ with sync_playwright() as pw:
  p.click('#close')
  assert p.url==url
  p.set_viewport_size(dict(width=320,height=568))
- p.route("https://i.scdn.co/**",lambda route:route.fulfill(path="public/covers/currents.jpg",headers={"Access-Control-Allow-Origin":"*"},content_type="image/jpeg"))
+ p.route("https://is1-ssl.mzstatic.com/**",lambda route:route.fulfill(path="public/covers/currents.jpg",headers={"Access-Control-Allow-Origin":"*"},content_type="image/jpeg"))
  for slug,font in [('good-morning','fred'),('currents','fraunces'),('in-rainbows','barlowcondensed')]:
   p.goto(url+'?preview='+slug)
   p.wait_for_selector('#lyrics[aria-label=lyrics]')
   check_caption(p,font)
-  if slug in ('in-rainbows','good-morning'):centered(p)
+  if slug=='in-rainbows':centered(p)
   else:fills_screen(p)
   if slug=='currents':
    assert p.get_attribute('#world','src').endswith('covers/currents.jpg')
@@ -334,22 +295,6 @@ with sync_playwright() as pw:
    centered(p)
   assert p.eval_on_selector('#lyrics','el=>el.scrollHeight<=el.clientHeight+1')
   p.click('#close')
- # A chorus selected from the full transcript must reopen on the preview clock.
- h=browser()
- sample='[00:30.00]repeat this phrase\n[00:34.00]another line\n[02:01.50]intro\n[02:03.75]repeat this phrase\n[02:05.00]another line'
- h.route('**/music/api/lyrics',lambda r:r.fulfill(json={'lyrics':dict(id=33984,timed=True,text=sample)}))
- h.click('[data-page=music]')
- h.fill('#query','all i need')
- h.click('.use')
- h.wait_for_selector('#clipPicker .highlight:text-is("highlight")')
- assert h.input_value('#clipStart')=='123.5'
- h.click('#clipPicker .confirm')
- h.wait_for_selector('#featured')
- h.reload()
- h.click('#featured')
- h.wait_for_function('()=>document.querySelector("audio").currentTime>=2 && !document.querySelector("audio").paused')
- h.wait_for_function('()=>document.querySelector("#lyrics h2").innerText.trim()==="repeat this phrase"')
- h.click('#close')
  assert not errors,errors
  print('browser tests passed')
 server.terminate()

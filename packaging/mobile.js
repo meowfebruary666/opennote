@@ -1,4 +1,37 @@
 import {accountRequest} from './accounts.js';
+function applePath(value) {
+ const term=value.trim();
+ if(!/^(?:https?:\/\/|music\.apple\.com\/)/i.test(term)){
+   if(term.length>170)throw Error('try a shorter song title or artist name.');
+   return 'search?'+new URLSearchParams({term,entity:'song',limit:'25'});
+ }
+ const url=new URL(term.includes('://')?term:'https://'+term);
+ const m=url.pathname.match(/^\/(?:[a-z]{2}\/)?(album|song)\/(?:[^/]+\/)?([1-9]\d{0,11})\/?$/);
+ if(url.origin!=='https://music.apple.com'||!m)throw Error('use an apple music song or album link.');
+ const album=m[1]==='album'&&!url.searchParams.has('i');
+ const id=m[1]==='album'?(url.searchParams.get('i')??m[2]):m[2];
+ if(!/^[1-9]\d{0,11}$/.test(id))throw Error('check your apple music link.');
+ return 'lookup?id='+id+(album?'&entity=song&limit=200':'');
+}
+async function catalog(term){
+ const path=applePath(term);
+ const ios=window.webkit?.messageHandlers?.apple;
+ const data=ios?JSON.parse(await ios.postMessage(path)):await (await fetch('catalog/'+path)).json();
+ const songs=[];
+ for(const item of data.results){
+   const {trackId:appleId,collectionId:albumId,artworkUrl100:thumb,previewUrl:src}=item;
+   if(item.kind!=='song'||!Number.isSafeInteger(appleId)||!Number.isSafeInteger(albumId)||
+      !/^https:\/\/is[1-5]-ssl\.mzstatic\.com\/image\/thumb\//.test(thumb)||
+      !/^https:\/\/audio-ssl\.itunes\.apple\.com\/itunes-assets\/.+\.m4a$/.test(src)||
+      !item.trackName||!item.artistName||!item.collectionName)continue;
+   songs.push({id:'apple-'+appleId,appleId,albumId,thumb,src,preview:true,bpm:84,lines:[],
+    title:item.trackName.toLowerCase(),artist:item.artistName.toLowerCase(),album:item.collectionName.toLowerCase(),
+    cover:thumb.replace('/100x100bb.','/1200x1200bb.'),genre:item.primaryGenreName||'',
+    duration:30,fullDuration:Math.round((item.trackTimeMillis||0)/1000),
+    store:'https://music.apple.com/us/album/'+albumId+'?i='+appleId});
+ }
+ return songs;
+}
 async function lyrics(q){
  const path=q.recording?'get/'+q.recording:'search?'+new URLSearchParams({artist_name:q.artist,track_name:q.title});
  const controller=new AbortController();
@@ -27,22 +60,25 @@ async function lyrics(q){
 window.opennoteMobile=async(path,data)=>{
  if(path==='genius'){
    if(!/^[a-zA-Z0-9-]{1,212}-lyrics$/.test(data.path))return {html:null};
-   const ios=window.webkit?.messageHandlers?.music;
+   const ios=window.webkit?.messageHandlers?.apple;
    const page='genius/'+data.path;
    if(ios)return {html:await ios.postMessage(page)};
    const res=await fetch(page,{credentials:'omit'});
    return {html:res.ok?await res.text():null};
  }
- if(path==='spotify'){
-   if(!/^[a-zA-Z0-9]{22}$/.test(data.id))throw Error('invalid spotify track.');
-   const kind=data.kind||'track';
-   if(!['track','album','artist','playlist'].includes(kind))throw Error('invalid spotify link.');
-   const page='spotify/'+(kind==='track'?'':kind+'/')+data.id,ios=window.webkit?.messageHandlers?.music;
-   if(ios)return {html:await ios.postMessage(page)};
-   const res=await fetch(page,{credentials:'omit'});
-   if(!res.ok)throw Error('spotify is unavailable. check your connection.');
-   return {html:await res.text()};
+ if(path==='portrait'){
+   const id=data.albumId;
+   if(!Number.isSafeInteger(id)||id<1||id>=1e12)return {portrait:null};
+   const page='portrait/'+id,ios=window.webkit?.messageHandlers?.apple;
+   const source=ios?await ios.postMessage(page):await (await fetch(page,{credentials:'omit'})).text();
+   const match=source.match(/"tallVideoArtwork":.{0,4000}?"motionDetailTall":.{0,3000}?"previewFrame":.{0,500}?"url":"([^"]+)"/);
+   const url=match?.[1].replace('{w}','1200').replace('{h}','1600').replace('{f}','jpg');
+   return {portrait:/^https:\/\/is[1-5]-ssl\.mzstatic\.com\/image\/thumb\/[a-zA-Z0-9._%/~+-]+$/.test(url)?url:null};
  }
  if(path==='lyrics')return {lyrics:await lyrics(data)};
+ if(path==='catalog'){
+   try{return await catalog(data.term)}
+   catch(error){throw Error(error.message?.startsWith('use an apple')?error.message:'check your connection or try another search.')}
+ }
  return accountRequest(path,data);
 };

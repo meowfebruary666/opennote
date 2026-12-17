@@ -1,28 +1,39 @@
+import json
+import os
 import unittest
 from unittest.mock import patch
-from catalog import SpotifyTrack, spotify
+from catalog import Album, Search, catalog, portrait_frame, portrait, frame, song
 
 class CatalogTests(unittest.TestCase):
-    def test_metadata(self):
-        track = SpotifyTrack(id='4Na0siMtWOW9pJoWJ1Ponv')
-        with patch('catalog.read',return_value='<head></head><body>') as fetch:
-            self.assertEqual(spotify(track),{'html':'<head>'})
-            fetch.assert_called_once_with('https://open.spotify.com/track/'+track.id)
+    def test_artwork(self):
+        template = 'https://is1-ssl.mzstatic.com/image/thumb/Video124/example.png/{w}x{h}bb.{f}'
+        def page(url):
+            return json.dumps({'tallVideoArtwork': {'dictionary': {'motionDetailTall':
+                {'previewFrame': {'url':url}}}}},separators=(',',':'))
+        self.assertTrue(portrait_frame(page(template)).endswith('/1200x1600bb.jpg'))
+        for malformed in ('', '{"tallVideoArtwork":null}', '{"tallVideoArtwork":{',
+                          page('https://example.org/album.png'),page(template+'?unsafe')):
+            self.assertIsNone(portrait_frame(malformed))
+        frame.cache_clear()
+        with patch('catalog.read',return_value=page(template)) as fetch:
+            first = portrait(Album(albumId=123))
+            self.assertEqual(portrait(Album(albumId=123)),first)
+            fetch.assert_called_once_with('https://music.apple.com/us/album/123')
 
-    def test_invalid_track(self):
-        for value in (123, 'bad', '../'+'a'*19, 'a'*23):
-            with self.assertRaises(ValueError):
-                SpotifyTrack(id=value)
+    @patch.dict(os.environ, APPLE_MUSIC_DEVELOPER_TOKEN='')
+    def test_search(self):
+        data = dict(kind='song',trackId=1,collectionId=2,artistName='Artist',
+                    collectionName='Album',trackName='Title',
+                    previewUrl='https://audio-ssl.itunes.apple.com/itunes-assets/example.m4a',
+                    artworkUrl100='https://is1-ssl.mzstatic.com/image/thumb/Music/100x100bb.jpg')
+        with patch('catalog.read',return_value=json.dumps({'results':[data]})) as fetch:
+            track = catalog(Search(term='a&b'))[0]
+            self.assertIn('term=a%26b',fetch.call_args.args[0])
+            self.assertEqual(track['albumId'],2)
+            self.assertEqual(track['album'],'album')
+            self.assertTrue(track['cover'].endswith('/1200x1200bb.jpg'))
+        self.assertIsNone(song(dict(data,previewUrl='https://example.org')))
+        self.assertIsNone(song(dict(data,artworkUrl100='data:image/png;base64,abc')))
 
-    def test_collection(self):
-        import json
-        track = SpotifyTrack(kind='album',id='6dVIqQ8qmQ5GBnJ9shOYGE')
-        entity = dict(uri='spotify:album:'+track.id,trackList=[dict(uri='spotify:track:7c378mlmubSu7NGkLFa4sN',title='airbag',extra='omit')])
-        data = dict(props=dict(pageProps=dict(state=dict(data=dict(entity=entity)))))
-        with patch('catalog.read',return_value='<script id="__NEXT_DATA__">'+json.dumps(data)+'</script>') as fetch:
-            song = spotify(track)['trackList'][0]
-            self.assertEqual(song['title'],'airbag')
-            self.assertNotIn('extra',song)
-            fetch.assert_called_once_with('https://open.spotify.com/embed/album/'+track.id)
-        with self.assertRaises(ValueError):
-            SpotifyTrack(id=track.id,kind='../other')
+if __name__ == '__main__':
+    unittest.main()

@@ -246,7 +246,7 @@ small,.hint,.links{color:var(--dim);font-size:14px;line-height:1.45}
 #catalog{padding:10px 0;margin:-8px 0 8px;color:#dedde4;font-size:15px}
 #catalog::after{content:" →"}
 .searchHelp,#searchStatus{font-size:14px;color:var(--dim);line-height:1.45;margin:0 0 16px}
-.catalogActions:has(#catalog:not([hidden]))+.searchHelp{display:none}
+#catalog:not([hidden])+.searchHelp{display:none}
 #catalog{color:var(--peach)}
 #results .use:hover{color:var(--peach);background:#ffffff0b}
 #results .songInfo strong,#results .songInfo small{text-transform:lowercase}
@@ -451,18 +451,8 @@ body:has(#welcome)>:is(header,main,footer){display:none}
 #clipPicker label,#clipPicker>div{display:flex;align-items:center;justify-content:space-between}
 #clipPicker output{font-variant-numeric:tabular-nums;color:#ffcaab}
 #clipPicker input{width:100%;height:34px;margin:6px 0;accent-color:#f6bf9e;touch-action:none}
-#clipPicker input[type=number]{background:#ffffff12;color:white;border:1px solid #ffffff24;border-radius:8px;padding:0 10px;font:inherit;touch-action:auto}
 #clipPicker button{min-height:40px;padding:0 6px}
-#clipPicker .highlight{color:#ffcaab;font-size:14px;padding:0;min-height:28px}
-#clipPicker .highlight[aria-pressed=true]{color:white}
 #clipPicker .confirm{background:#fff;color:#161616;padding:0 14px;border-radius:24px;text-shadow:none}
 #session .addFriend{font:600 15px dm,sans-serif;color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 .addFriend svg{width:18px;height:18px}
 .credit.choosingStart :is(#syncStatus,#use,#wordsButton){display:none}
-
-.catalogActions{display:flex;justify-content:space-between;align-items:baseline}
-#fullCatalog,#fullTrack{color:#1ed760;font:600 14px dm,sans-serif;padding:9px 0}
-#fullTrack{color:inherit;text-decoration:underline;text-underline-offset:3px}
-.credit.choosingStart #fullTrack{display:none}
-
-.moreSongs{display:block;margin:14px auto;padding:14px 22px;color:var(--peach)}

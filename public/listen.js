@@ -1,4 +1,4 @@
-// Only a public Spotify clip or the file selected by the listener is decoded.
+// Only a public Apple clip or the file selected by the listener is decoded.
 // The speech recognizer only accepts public previews.
 let last;
 export async function decodeTrack(track,signal){
@@ -9,7 +9,8 @@ export async function decodeTrack(track,signal){
    data=await track.file.arrayBuffer();
  }else if(track.preview&&!track.file&&track.src){
    const url=new URL(track.src);
-   if(url.origin!=='https://p.scdn.co'||!/^\/mp3-preview\/[a-zA-Z0-9]+$/.test(url.pathname))return;
+   if(url.origin!=='https://audio-ssl.itunes.apple.com'||!url.pathname.startsWith('/itunes-assets/')||
+      !url.pathname.endsWith('.m4a'))return;
    const r=await fetch(url,{signal,credentials:'omit',redirect:'error'});
    if(!r.ok||Number(r.headers.get('content-length'))>4e6)return;
    data=await r.arrayBuffer();

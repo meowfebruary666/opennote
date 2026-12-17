@@ -36,6 +36,13 @@
       "when": 1797511445000,
       "tag": "0004_spotify_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797535574533,
+      "tag": "0005_restore_apple_music",
+      "breakpoints": true
     }
   ]
 }

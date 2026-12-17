@@ -5,11 +5,20 @@ import worker from './worker.js';
 const db=new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON');
 for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort()){
- if(f.startsWith('0004'))db.exec(`insert into profiles(uid,name,library,avatar,apple) values('migration','migration','old-note',0,'{"spotifyId":"4Na0siMtWOW9pJoWJ1Ponv","noteStart":3}')`);
+ if(f.startsWith('0005')){
+   db.exec(`insert into profiles(uid,name,library,avatar,spotify) values
+     ('one','one','first',0,'{"appleId":123,"noteStart":3}'),
+     ('two','two','second',0,'{"spotifyId":"4Na0siMtWOW9pJoWJ1Ponv","songStart":108}'),
+     ('three','three','third',0,'{"spotifyId":"other"}')`);
+ }
  db.exec(readFileSync('drizzle/'+f,'utf8'));
- if(f.startsWith('0004')){
-   assert.equal(JSON.parse(db.prepare("select spotify from profiles where uid='migration'").get().spotify).noteStart,3);
-   db.exec("delete from profiles where uid='migration'");
+ if(f.startsWith('0005')){
+   const read=id=>db.prepare('select apple,spotify from profiles where uid=?').get(id);
+   assert.equal(JSON.parse(read('one').apple).noteStart,3);
+   assert.deepEqual(JSON.parse(read('two').apple),{appleId:1097861833,noteStart:0});
+   assert.equal(read('three').apple,null);
+   assert.equal(JSON.parse(read('three').spotify).spotifyId,'other');
+   db.exec("delete from profiles where uid in ('one','two','three')");
  }
  if(f.startsWith('0000'))db.exec("insert into profiles(uid,name,library,avatar,note_text) values('old','existing','saved',2,'preserved')");
 }
@@ -39,7 +48,7 @@ assert.equal(old.noteText,'preserved');
 assert.equal((await call('','me')).me,null);
 await call('','settings',{},401);
 await call('','notes',undefined,401);
-const a={genres:'indie rock, r&b',name:'user1',accepted:true,noteText:'Hello',avatar:2,spotifyId:'4Na0siMtWOW9pJoWJ1Ponv'};
+const a={genres:'indie rock, r&b',name:'user1',accepted:true,noteText:'Hello',avatar:2,appleId:1234};
 await call('a','auth',{...a,display:'<invalid>'},400);
 assert.equal((await call('a','auth',{...a,display:' First Light '})).display,'first light');
 await call('b','auth',{...a,name:'user2'});
@@ -48,17 +57,17 @@ await call('a','settings',{revision:0,updates:true,email:'user@example.invalid'}
 await call('a','friends',{name:'user2',action:'invite'});
 const pending=(await call('b','notes'))[0];
 assert.equal(pending.noteText,'');
-assert.equal(pending.spotify,null);
-assert.deepEqual(Object.keys(pending).sort(),['avatar','display','name','noteText','spotify','status','verified']);
+assert.equal(pending.apple,null);
+assert.deepEqual(Object.keys(pending).sort(),['apple','avatar','display','name','noteText','status','verified']);
 await call('a','friends',{name:'user2',action:'accept'},409);
 await call('b','friends',{name:'user1',action:'accept'});
 assert.equal((await call('b','notes'))[0].noteText,'');
 await call('a','settings',{revision:1,sharing:true,display:'test'});
 assert.equal((await call('b','notes'))[0].noteText,'hello');
-assert.equal((await call('b','notes'))[0].spotify.spotifyId,'4Na0siMtWOW9pJoWJ1Ponv');
+assert.equal((await call('b','notes'))[0].apple.appleId,1234);
 assert.deepEqual(await call('c','notes'),[]);
-await call('a','settings',{revision:2,spotifyId:null});
-assert.equal((await call('b','notes'))[0].spotify,null);
+await call('a','settings',{revision:2,appleId:null});
+assert.equal((await call('b','notes'))[0].apple,null);
 await call('a','settings',{revision:3,sharing:false,updates:false});
 await call('a','settings',{revision:3,noteText:'stale',sharing:true},409);
 const current=await call('a','settings',{revision:4,noteText:'private text'});
@@ -86,23 +95,16 @@ assert.equal((await call('a','me')).me,null);
 const html=await worker.fetch(new Request(origin+'/music/'),env);
 assert.match(html.headers.get('Content-Security-Policy'),/script-src 'self' 'wasm-unsafe-eval';/);
 assert.equal(html.headers.get('X-Frame-Options'),'DENY');
+const frame=await worker.fetch(new Request(origin+'/music/api/catalog-frame'),env);
+assert.match(frame.headers.get('Content-Security-Policy'),/sandbox allow-scripts$/);
+const htmlBody=await frame.text();
+assert.ok(htmlBody.includes("https://itunes.apple.com/"));
 const fetchOriginal=globalThis.fetch;
 try{
  let count=0;
  globalThis.fetch=async()=>{count++;return Response.redirect("https://other.invalid/")};
- await call('b','spotify',{id:'../test'},400);
- await call('b','spotify',{id:'4Na0siMtWOW9pJoWJ1Ponv'},502);
+ await call('b','portrait',{albumId:123},502);
  assert.equal(count,1);
- const id='6dVIqQ8qmQ5GBnJ9shOYGE',uri='spotify:album:'+id;
- await call('b','spotify',{id,kind:'../other'},400);
- const entity={uri,trackList:[{uri:'spotify:track:7c378mlmubSu7NGkLFa4sN',title:'airbag',extra:'ignored'}]};
- globalThis.fetch=async url=>{
-   assert.equal(url,'https://open.spotify.com/embed/album/'+id);
-   return new Response('<script id="__NEXT_DATA__">'+JSON.stringify({props:{pageProps:{state:{data:{entity}}}}})+'</script>');
- };
- const collection=await call('b','spotify',{id,kind:'album'});
- assert.equal(collection.trackList[0].title,'airbag');
- assert.equal(collection.trackList[0].extra,undefined);
  globalThis.fetch=async()=>Response.json({id:9,syncedLyrics:'sample'});
  assert.equal((await call('b','lyrics',{recording:9})).lyrics.text,'sample');
 }finally{globalThis.fetch=fetchOriginal}
@@ -182,8 +184,7 @@ assert.equal(friend.badges[0].label,'early bird');
 assert.ok(!('genres' in friend)&&!('role' in friend));
 console.log('badge and taste visibility passed');
 const selectionRevision=(await call('b','me')).me.revision;
-await call('b','settings',{revision:selectionRevision,spotifyId:'4Na0siMtWOW9pJoWJ1Ponv',noteStart:30},400);
-await call('b','settings',{revision:selectionRevision,spotifyId:'4Na0siMtWOW9pJoWJ1Ponv',noteStart:7.5,songStart:145.2,sharing:true});
-assert.equal((await call('c','notes'))[0].spotify.noteStart,7.5);
-assert.equal((await call('b','me')).me.spotify.noteStart,7.5);
-assert.equal((await call('c','notes'))[0].spotify.songStart,145.2);
+await call('b','settings',{revision:selectionRevision,appleId:1234,noteStart:30},400);
+await call('b','settings',{revision:selectionRevision,appleId:1234,noteStart:7.5,sharing:true});
+assert.equal((await call('c','notes'))[0].apple.noteStart,7.5);
+assert.equal((await call('b','me')).me.apple.noteStart,7.5);
