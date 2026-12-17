@@ -105,15 +105,22 @@ with sync_playwright() as pw:
   const meta=(name,value)=>'<meta property="'+name+'" content="'+value+'">';
   const html=meta('og:url',url)+meta('og:title','sample')+meta('og:description','artist')+
     meta('og:type','music.song')+meta('og:audio','https://invalid.example/file');
-  const profile={apple:{spotifyId:id,noteStart:3}};
+  const profile={spotify:{spotifyId:id,noteStart:3}};
   await resolveNote(profile,[],async()=>{throw Error()});
-  return !metadata(id,html).src&&profile.apple.store===url&&profile.apple.noteStart===3;
+  return !metadata(id,html).src&&profile.spotify.store===url&&profile.spotify.noteStart===3;
  }"""
  )
  p.fill('#query','karma police radiohead')
  p.click('#catalog')
  p.wait_for_selector('.row strong:text-is("karma police")')
  assert len(p.context.pages)==1
+ assert p.is_visible('#fullCatalog')
+ assert p.evaluate("""async()=>{
+   const {resolveNote}=await import('./spotify.js');
+   const p={spotify:{appleId:123,title:'Karma Police',artist:'Radiohead',album:'OK Computer',noteStart:5}};
+   await resolveNote(p,[],async()=>{throw Error()});
+   return p.spotify.spotifyId==='63OQupATfueTdZMWTxW03A'&&p.spotify.noteStart===0;
+ }""")
  p.fill('#query','afterglow')
  assert p.locator('.row').count()==0
  p.click('[data-page=home]')
@@ -272,6 +279,10 @@ with sync_playwright() as pw:
  p.goto(url+'?preview=exit-music')
  p.wait_for_selector('#player.lightCover #lyrics[aria-label=lyrics]')
  assert 'exit music' in p.inner_text('#track')
+ assert p.is_visible('#fullTrack')
+ p.evaluate("window.linkCapture='';HTMLAnchorElement.prototype.click=function(){window.linkCapture=this.href}")
+ p.click('#fullTrack')
+ assert p.evaluate('window.linkCapture')=='https://open.spotify.com/track/4Na0siMtWOW9pJoWJ1Ponv'
  assert p.inner_text('#lyrics h2').strip()=='first cue'
  check_caption(p,'manrope')
  assert p.eval_on_selector('audio','a=>a.paused')

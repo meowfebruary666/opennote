@@ -246,7 +246,7 @@ small,.hint,.links{color:var(--dim);font-size:14px;line-height:1.45}
 #catalog{padding:10px 0;margin:-8px 0 8px;color:#dedde4;font-size:15px}
 #catalog::after{content:" →"}
 .searchHelp,#searchStatus{font-size:14px;color:var(--dim);line-height:1.45;margin:0 0 16px}
-#catalog:not([hidden])+.searchHelp{display:none}
+.catalogActions:has(#catalog:not([hidden]))+.searchHelp{display:none}
 #catalog{color:var(--peach)}
 #results .use:hover{color:var(--peach);background:#ffffff0b}
 #results .songInfo strong,#results .songInfo small{text-transform:lowercase}
@@ -456,3 +456,8 @@ body:has(#welcome)>:is(header,main,footer){display:none}
 #session .addFriend{font:600 15px dm,sans-serif;color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 .addFriend svg{width:18px;height:18px}
 .credit.choosingStart :is(#syncStatus,#use,#wordsButton){display:none}
+
+.catalogActions{display:flex;justify-content:space-between;align-items:baseline}
+#fullCatalog,#fullTrack{color:#1ed760;font:600 14px dm,sans-serif;padding:9px 0}
+#fullTrack{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.credit.choosingStart #fullTrack{display:none}

@@ -1,11 +1,14 @@
-OK Computer (Radiohead). Cover via Apple Music for the linked store preview.
-https://music.apple.com/us/album/ok-computer/1097861387?i=1097861833
+Spotify track artwork and previews
+
+OK Computer — Radiohead
+https://open.spotify.com/track/4Na0siMtWOW9pJoWJ1Ponv
 The portrait edition is a custom adaptation for opennote.
 
-Public album preview artwork loaded at playback from Apple Music
-Graduation (Kanye West) https://music.apple.com/us/album/graduation/1451901307
-Additional search results link to their respective releases in the player.
+Graduation — Kanye West
+https://open.spotify.com/track/6MXXY2eiWkpDCezVCc0cMH
 
-Original square covers from Apple Music used for the linked previews and responsive album layouts
-Currents (Tame Impala) https://music.apple.com/us/album/currents/1440838039
-In Rainbows (Radiohead) https://music.apple.com/us/album/in-rainbows/1109714933
+Currents — Tame Impala
+https://open.spotify.com/track/52ojopYMUzeNcudsoz7O9D
+
+In Rainbows — Radiohead
+https://open.spotify.com/track/5Qv2Nby1xTr9pQyjkrc94J

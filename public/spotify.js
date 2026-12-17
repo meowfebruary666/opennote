@@ -1,3 +1,4 @@
+import {matchSavedTrack} from './search.js';
 const valid=id=>typeof id==='string'&&/^[a-zA-Z0-9]{22}$/.test(id);
 const oldIds={
  1097861833:'4Na0siMtWOW9pJoWJ1Ponv',1442846038:'6MXXY2eiWkpDCezVCc0cMH',
@@ -57,20 +58,20 @@ export async function catalog(term,request){
  return [{...await cache.get(id)}];
 }
 export async function resolveNote(profile,previews,request){
- const saved=profile?.apple;
+ const saved=profile?.spotify;
  if(!saved)return;
- const id=migratedId(saved.spotifyId||saved.appleId);
+ const id=migratedId(saved.spotifyId||saved.appleId)||await matchSavedTrack(saved).catch(()=>null);
  if(!id){
-   profile.apple=null;
+   profile.spotify=null;
    if(saved.title)profile.legacySearch=[saved.artist,saved.title].filter(Boolean).join(' ');
    return;
  }
  const source=previews.find(t=>t.spotifyId===id)||
-   (saved.spotifyId&&saved.title?saved:null)||
+   (valid(saved.spotifyId)&&saved.title?saved:null)||
    (await catalog('spotify:track:'+id,request).catch(()=>[]))[0];
- profile.apple=source?{...source,noteStart:saved.spotifyId?saved.noteStart||0:0}:null;
- if(!source)profile.apple={
+ profile.spotify=source?{...source,noteStart:saved.spotifyId?saved.noteStart||0:0}:null;
+ if(!source)profile.spotify={
    spotifyId:id,id:'spotify-'+id,title:'spotify track',artist:'open in spotify ↗',
-   preview:true,store:'https://open.spotify.com/track/'+id,noteStart:saved.noteStart||0,duration:30,lines:[]
+   preview:true,store:'https://open.spotify.com/track/'+id,noteStart:saved.spotifyId?saved.noteStart||0:0,duration:30,lines:[]
  };
 }

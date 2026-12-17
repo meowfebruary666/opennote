@@ -1,6 +1,6 @@
 import {lookup,songInfo} from './lookup.js';
 import {lyrics} from './tracks.js';
-import {recording,wordTimes,separateVocals,measuredLines} from './recordings.js';
+import {recording,wordTimes,separateVocals} from './recordings.js';
 import {matchPreview,transcribedLines} from './alignment.js';
 
 const cache=new Map();
@@ -99,21 +99,19 @@ export async function fetchCaption(track,request){
  const {text,words}=result;
  let lines=lyrics(text,true);
  if(!lines.length)return null;
- const measured=measuredLines(clip,result.id,lines);
- if(measured)lines=measured;
  const timed=lines.every(l=>Number.isFinite(l.time));
  const partial=!!track.preview&&!timed;
  if(timed){
-   if(!measured)wordTimes(lines,words);
+   wordTimes(lines,words);
    if(clip?.[0]===result.id)lines=separateVocals(lines,result.id);
-   if(!measured&&result.alternate)wordTimes(lines,result.alternate,true);
+   if(result.alternate)wordTimes(lines,result.alternate,true);
  }else if(partial){
    // A plain transcript has no timeline. Only show lines we have heard.
    lines=lines.map(({text})=>({text}));
  }else{
    for(const line of lines)line.time=line.fraction*track.duration;
  }
- const known=clip&&(clip[0]===result.id||measured)?clip[1]:null;
+ const known=clip&&clip[0]===result.id?clip[1]:null;
  const marker=track.preview?(timed?track.previewStart??known:null):0;
  const offset=Number.isFinite(marker)&&marker>=0&&timedLines(lines,marker,track.duration).length?marker:null;
  return restoreTiming(track,{lines,offset,id:result.id,timed,partial,approximate:!timed||offset==null,source:result.source,url:result.url});

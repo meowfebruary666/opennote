@@ -5,7 +5,12 @@ import worker from './worker.js';
 const db=new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON');
 for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort()){
+ if(f.startsWith('0004'))db.exec(`insert into profiles(uid,name,library,avatar,apple) values('migration','migration','old-note',0,'{"spotifyId":"4Na0siMtWOW9pJoWJ1Ponv","noteStart":3}')`);
  db.exec(readFileSync('drizzle/'+f,'utf8'));
+ if(f.startsWith('0004')){
+   assert.equal(JSON.parse(db.prepare("select spotify from profiles where uid='migration'").get().spotify).noteStart,3);
+   db.exec("delete from profiles where uid='migration'");
+ }
  if(f.startsWith('0000'))db.exec("insert into profiles(uid,name,library,avatar,note_text) values('old','existing','saved',2,'preserved')");
 }
 const env={DB:{prepare(q){const stmt=db.prepare(q);return {bind(...args){return {
@@ -43,17 +48,17 @@ await call('a','settings',{revision:0,updates:true,email:'user@example.invalid'}
 await call('a','friends',{name:'user2',action:'invite'});
 const pending=(await call('b','notes'))[0];
 assert.equal(pending.noteText,'');
-assert.equal(pending.apple,null);
-assert.deepEqual(Object.keys(pending).sort(),['apple','avatar','display','name','noteText','status','verified']);
+assert.equal(pending.spotify,null);
+assert.deepEqual(Object.keys(pending).sort(),['avatar','display','name','noteText','spotify','status','verified']);
 await call('a','friends',{name:'user2',action:'accept'},409);
 await call('b','friends',{name:'user1',action:'accept'});
 assert.equal((await call('b','notes'))[0].noteText,'');
 await call('a','settings',{revision:1,sharing:true,display:'test'});
 assert.equal((await call('b','notes'))[0].noteText,'hello');
-assert.equal((await call('b','notes'))[0].apple.spotifyId,'4Na0siMtWOW9pJoWJ1Ponv');
+assert.equal((await call('b','notes'))[0].spotify.spotifyId,'4Na0siMtWOW9pJoWJ1Ponv');
 assert.deepEqual(await call('c','notes'),[]);
 await call('a','settings',{revision:2,spotifyId:null});
-assert.equal((await call('b','notes'))[0].apple,null);
+assert.equal((await call('b','notes'))[0].spotify,null);
 await call('a','settings',{revision:3,sharing:false,updates:false});
 await call('a','settings',{revision:3,noteText:'stale',sharing:true},409);
 const current=await call('a','settings',{revision:4,noteText:'private text'});
@@ -169,5 +174,5 @@ console.log('badge and taste visibility passed');
 const selectionRevision=(await call('b','me')).me.revision;
 await call('b','settings',{revision:selectionRevision,spotifyId:'4Na0siMtWOW9pJoWJ1Ponv',noteStart:30},400);
 await call('b','settings',{revision:selectionRevision,spotifyId:'4Na0siMtWOW9pJoWJ1Ponv',noteStart:7.5,sharing:true});
-assert.equal((await call('c','notes'))[0].apple.noteStart,7.5);
-assert.equal((await call('b','me')).me.apple.noteStart,7.5);
+assert.equal((await call('c','notes'))[0].spotify.noteStart,7.5);
+assert.equal((await call('b','me')).me.spotify.noteStart,7.5);

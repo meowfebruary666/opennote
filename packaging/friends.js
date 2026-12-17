@@ -13,7 +13,7 @@ export async function makeInvite(profile,include){
  }
  const {x,y}=profile.contactKey;
  const key=await crypto.subtle.importKey('jwk',profile.contactKey,algorithm,false,['sign']);
- const track=include&&profile.apple;
+ const track=include&&profile.spotify;
  const body=new TextEncoder().encode(JSON.stringify([x,y,profile.name,Date.now(),
    include?profile.noteText||'':'',track?.spotifyId||0,track?.noteStart||0]));
  const signature=await crypto.subtle.sign(signing,key,body);

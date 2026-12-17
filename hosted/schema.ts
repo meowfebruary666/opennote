@@ -2,7 +2,7 @@ import {sqliteTable,text,integer} from 'drizzle-orm/sqlite-core';
 export const profiles=sqliteTable('profiles',{
  uid:text('uid').primaryKey(),name:text('name').notNull().unique(),library:text('library').notNull(),
  avatar:integer('avatar').notNull(),display:text('display').notNull().default(''),
- apple:text('apple'),noteText:text('note_text').notNull().default(''),
+ spotify:text('spotify'),noteText:text('note_text').notNull().default(''),
  sharing:integer('sharing').notNull().default(0),updates:integer('updates').notNull().default(0),email:text('email'),
  genres:text('genres').notNull().default(''),
  role:text('role').notNull().default('member'),

@@ -152,7 +152,7 @@ async function badgeAction(sql,me,p){
 }
 function view(p){
  if(!p)return null;
- return {genres:p.genres,role:p.role,badges:JSON.parse(p.badges),revision:p.revision,name:p.name,display:p.display,library:p.library,avatar:p.avatar,song:0,apple:JSON.parse(p.apple),noteText:p.note_text,
+ return {genres:p.genres,role:p.role,badges:JSON.parse(p.badges),revision:p.revision,name:p.name,display:p.display,library:p.library,avatar:p.avatar,song:0,spotify:JSON.parse(p.spotify),noteText:p.note_text,
    verifiedEmail:p.verified_email||'',email:p.email||'',sharing:!!p.sharing,updates:!!p.updates};
 }
 function mailReady(env){
@@ -226,12 +226,12 @@ async function api(req,env,route){
   const {results}=await sql(`SELECT p.name,p.avatar,p.display,
    CASE WHEN f.accepted=1 THEN p.badges END AS badges,
    EXISTS (SELECT 1 FROM verification v WHERE v.uid=p.uid AND v.verified=1 AND f.accepted=1) AS verified,
-   CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.apple END AS apple,
+   CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.spotify END AS spotify,
    CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.note_text ELSE '' END AS noteText,
    CASE WHEN f.accepted=1 THEN 'friend' WHEN f.sender=? THEN 'sent' ELSE 'received' END AS status
    FROM friends f JOIN profiles p ON p.uid=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END
    WHERE f.sender=? OR f.recipient=? ORDER BY f.created DESC`,uid,uid,uid,uid).all();
-  return results.map(({badges,...r})=>({...r,...(badges?{badges:JSON.parse(badges)}:{}),apple:JSON.parse(r.apple)}));
+  return results.map(({badges,...r})=>({...r,...(badges?{badges:JSON.parse(badges)}:{}),spotify:JSON.parse(r.spotify)}));
  }
  const site=req.headers.get('sec-fetch-site');
  check(!site||site==='same-origin'||site==='none','invalid request.',403);
@@ -264,7 +264,7 @@ async function api(req,env,route){
   check(matchAvatar(p.avatar));
   check(p.name!=='siberia'||owner,'that username is reserved.',403);
   const role=owner&&p.name==='siberia'?'owner':'member';
-  const result=await sql('INSERT OR IGNORE INTO profiles(uid,name,avatar,library,apple,note_text,display,genres,role) VALUES (?,?,?,?,?,?,?,?,?)',
+  const result=await sql('INSERT OR IGNORE INTO profiles(uid,name,avatar,library,spotify,note_text,display,genres,role) VALUES (?,?,?,?,?,?,?,?,?)',
     uid,p.name,p.avatar,crypto.randomUUID(),selection(p.spotifyId,p.noteStart),noteText(p.noteText??''),displayName(p.display??''),genres(p.genres),role).run();
   check(result.meta.changes,'that name is taken.',409);
   return json(view(await profile()));
@@ -286,9 +286,9 @@ async function api(req,env,route){
    check(typeof p.updates==='boolean');
    if(p.updates)check(typeof p.email==='string'&&p.email.length<=254&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email),'check your email.');
   }
-  const result=await sql(`UPDATE profiles SET genres=?,avatar=?,display=?,apple=?,note_text=?,sharing=?,updates=?,email=?,revision=revision+1
+  const result=await sql(`UPDATE profiles SET genres=?,avatar=?,display=?,spotify=?,note_text=?,sharing=?,updates=?,email=?,revision=revision+1
     WHERE uid=? AND library=? AND revision=?`,
-    'genres' in p?genres(p.genres):me.genres,p.avatar??me.avatar,p.display??me.display,'spotifyId' in p?selection(p.spotifyId,p.noteStart):me.apple,
+    'genres' in p?genres(p.genres):me.genres,p.avatar??me.avatar,p.display??me.display,'spotifyId' in p?selection(p.spotifyId,p.noteStart):me.spotify,
     'noteText' in p?noteText(p.noteText):me.note_text,Number(p.sharing??me.sharing),Number(p.updates??me.updates),
     'updates' in p?(p.updates?p.email:null):me.email,uid,me.library,me.revision).run();
   check(result.meta.changes,stale,409);

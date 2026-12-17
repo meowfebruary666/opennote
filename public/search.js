@@ -47,3 +47,22 @@ export async function searchTracks(term,existing){
  }
  return matches;
 }
+
+// Migrate only unambiguous matches. A different edition may have a different clip.
+const legacyMatches=new Map();
+export async function matchSavedTrack(saved){
+ if(!saved.title||!saved.artist)return null;
+ const title=normalize(saved.title),artist=normalize(saved.artist),album=normalize(saved.album||'');
+ if(!title||!artist)return null;
+ const key=JSON.stringify([title,artist,album]);
+ if(legacyMatches.has(key))return legacyMatches.get(key);
+ const rows=await index();
+ let result=null;
+ for(const [id,name,by,release] of rows){
+   if(normalize(name)!==title||normalize(by)!==artist||album&&normalize(release)!==album)continue;
+   if(result){result=null;break}
+   result=id;
+ }
+ legacyMatches.set(key,result);
+ return result;
+}

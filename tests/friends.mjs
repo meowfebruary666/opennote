@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {editContacts,inspectInvite,makeInvite} from '../packaging/friends.js';
 
-const sender={name:'violet',noteText:'a song',apple:{spotifyId:'4Na0siMtWOW9pJoWJ1Ponv',noteStart:4.5,src:'private'},photo:'private'};
+const sender={name:'violet',noteText:'a song',spotify:{spotifyId:'4Na0siMtWOW9pJoWJ1Ponv',noteStart:4.5,src:'private'},photo:'private'};
 const recipient={name:'sky'};
 const invite=await makeInvite(sender,false);
 const card=await inspectInvite(invite);

@@ -61,8 +61,11 @@ with closing(connect()) as db:
         db.execute("ALTER TABLE profiles ADD COLUMN badges TEXT NOT NULL DEFAULT '[]'")
     if 'note_text' not in columns:
         db.execute("ALTER TABLE profiles ADD COLUMN note_text TEXT NOT NULL DEFAULT ''")
-    if 'apple' not in columns:
-        db.execute("ALTER TABLE profiles ADD COLUMN apple TEXT")
+    if 'spotify' not in columns:
+        if 'apple' in columns:
+            db.execute("ALTER TABLE profiles RENAME COLUMN apple TO spotify")
+        else:
+            db.execute("ALTER TABLE profiles ADD COLUMN spotify TEXT")
     if 'display' not in columns:
         db.execute("ALTER TABLE profiles ADD COLUMN display TEXT NOT NULL DEFAULT ''")
 
@@ -152,7 +155,7 @@ def role(row):
 
 def view(row):
     if row is None: return None
-    return dict(genres=row['genres'],role=role(row),badges=json.loads(row['badges']),noteText=row['note_text'],apple=json.loads(row['apple']) if row['apple'] else None,
+    return dict(genres=row['genres'],role=role(row),badges=json.loads(row['badges']),noteText=row['note_text'],spotify=json.loads(row['spotify']) if row['spotify'] else None,
                 display=row['display'],library=hashlib.sha256(row['salt']).hexdigest(),name=row['name'],avatar=row['avatar'],song=row['song'],email=row['email'] or '',
                 updates=bool(row['updates']),sharing=bool(row['sharing']))
 
@@ -165,7 +168,7 @@ def contacts(db, uid):
     rows = db.execute("""
         SELECT p.name, p.avatar, p.display, CASE WHEN f.accepted=1 THEN p.badges END AS badges,
           CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.song END AS song,
-          CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.apple END AS apple,
+          CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.spotify END AS spotify,
           CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.note_text ELSE '' END AS noteText,
           CASE WHEN f.accepted=1 THEN 'friend'
                WHEN f.sender=? THEN 'sent' ELSE 'received' END AS status
@@ -173,7 +176,7 @@ def contacts(db, uid):
         ON p.id=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END
         WHERE f.sender=? OR f.recipient=? ORDER BY f.rowid DESC
         """, (uid,)*4)
-    return [{**row, 'badges':json.loads(row['badges'] or '[]'), 'apple': json.loads(row['apple']) if row['apple'] else None} for row in rows]
+    return [{**row, 'badges':json.loads(row['badges'] or '[]'), 'spotify': json.loads(row['spotify']) if row['spotify'] else None} for row in rows]
 
 @app.get('/music/api/notes')
 def notes(req:Request):
@@ -240,10 +243,10 @@ def auth(req:Request, credentials:Credentials):
         with hash_slots:
             check=hashlib.scrypt(pwd.encode(),salt=salt,n=32768,r=8,p=2,maxmem=67108864)
         if credentials.signup:
-            apple = spotify_note(credentials.spotifyId,credentials.noteStart)
+            spotify = spotify_note(credentials.spotifyId,credentials.noteStart)
             try:
-                db.execute('INSERT INTO profiles (name,salt,verifier,avatar,song,apple,note_text,display,genres) VALUES(?,?,?,?,?,?,?,?,?)',
-                           (name,salt,check,credentials.avatar,credentials.song,apple,note_text(credentials.noteText),display_name(credentials.display),music_genres(credentials.genres)))
+                db.execute('INSERT INTO profiles (name,salt,verifier,avatar,song,spotify,note_text,display,genres) VALUES(?,?,?,?,?,?,?,?,?)',
+                           (name,salt,check,credentials.avatar,credentials.song,spotify,note_text(credentials.noteText),display_name(credentials.display),music_genres(credentials.genres)))
             except sqlite3.IntegrityError:
                 raise HTTPException(409,'that username is taken.')
             row=db.execute('SELECT * FROM profiles WHERE name=?',(name,)).fetchone()
@@ -265,10 +268,10 @@ def settings(req:Request,p:Preferences):
     with closing(connect()) as db, db:
         row=user(db,req)
         if not row: raise HTTPException(401,'please log in again.')
-        apple = spotify_note(p.spotifyId, p.noteStart)
+        spotify = spotify_note(p.spotifyId, p.noteStart)
         text = row['note_text'] if p.noteText is None else note_text(p.noteText)
-        db.execute('UPDATE profiles SET avatar=?,song=?,apple=?,note_text=?,email=?,updates=?,sharing=?,display=?,genres=? WHERE id=?',
-                   (p.avatar,p.song,apple,text,p.email if p.updates else None,p.updates,p.sharing,display,row['genres'] if p.genres is None else music_genres(p.genres),row['id']))
+        db.execute('UPDATE profiles SET avatar=?,song=?,spotify=?,note_text=?,email=?,updates=?,sharing=?,display=?,genres=? WHERE id=?',
+                   (p.avatar,p.song,spotify,text,p.email if p.updates else None,p.updates,p.sharing,display,row['genres'] if p.genres is None else music_genres(p.genres),row['id']))
         return view(user(db,req))
 
 class Badge(BaseModel):
