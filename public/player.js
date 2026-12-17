@@ -17,7 +17,7 @@ export function activeLine(lines,time,length){
 // Only the displayed text changes. Keep the provider's timestamps intact.
 export function lyricText(text,original,track){
  if(original||!text)return text;
- if(track.appleId!==1442846038&&track.id!=='apple-1442846038')return text;
+ if(track.spotifyId!=='6MXXY2eiWkpDCezVCc0cMH')return text;
  return text.replace(/\b(ass|shit|fuck|nigg[ae]r?s?)\b/gi,'•••');
 }
 export function originalLyrics(key){

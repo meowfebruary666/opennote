@@ -106,7 +106,7 @@ def check(page, url):
     expect(page.locator('#lyrics')).to_have_attribute('data-font','12')
     page.click('#close')
     # A missing CORS header must not make an otherwise valid sleeve invisible.
-    page.route('https://*.mzstatic.com/**', lambda r: r.fulfill(
+    page.route('https://i.scdn.co/**', lambda r: r.fulfill(
         path=Path('public/covers/in-rainbows.jpg'), content_type='image/jpeg'))
     page.evaluate("location.hash='good-morning'")
     expect(page.locator('#sleeve')).to_have_css('opacity', '1')
@@ -203,6 +203,15 @@ def check(page, url):
     expect(page.locator('#featured .face img')).to_be_visible()
     expect(page.locator('.noteLine')).to_have_text('afternoon playlist')
     expect(page.locator('#featured .title')).to_contain_text('new person')
+    page.click('[data-page=music]')
+    page.fill('#query','https://open.spotify.com/track/6RUKPb4LETWmmr3iAEQktW?si=test')
+    page.click('#catalog')
+    page.locator('.row',has_text='something just like this').locator('.use').click()
+    page.fill('#clipStart','2')
+    page.click('#clipPicker .confirm')
+    expect(page.locator('#featured .title')).to_contain_text('something just like this')
+    page.reload()
+    expect(page.locator('#featured .title')).to_contain_text('something just like this')
     page.click('[data-page=profile]')
     page.click('#delete')
     page.click('#content .danger')
@@ -225,8 +234,15 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
         fixture=(f'<link rel="canonical" href="https://genius.com/{slug}">'
                  '<div data-lyrics-container="true">[verse]<br>first <a>test</a> cue<br>'
                  'second cue<script>throw Error("unexpected script")</script></div>')
+        track_id='6RUKPb4LETWmmr3iAEQktW'
+        spotify=('<meta property="og:title" content="Something Just Like This">'
+                 '<meta property="og:description" content="The Chainsmokers, Coldplay · Memories · Song">'
+                 '<meta property="og:type" content="music.song">'
+                 '<meta property="og:audio" content="https://p.scdn.co/mp3-preview/abc">'
+                 f'<meta property="og:url" content="https://open.spotify.com/track/{track_id}">')
         if ios:
-            page.add_init_script('''window.webkit={messageHandlers:{apple:{postMessage:async path=>{
+            page.add_init_script('''window.webkit={messageHandlers:{music:{postMessage:async path=>{
+                if(path==="spotify/"+'''+json.dumps(track_id)+''')return '''+json.dumps(spotify)+''';
                 if(path!=="genius/"+'''+json.dumps(slug)+''')throw Error('wrong song');
                 return '''+json.dumps(fixture)+''';
             }}}}''')
@@ -234,6 +250,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
         else:
             origin = 'https://appassets.androidplatform.net/'
             page.route(origin + '**', lambda r: r.fulfill(path=Path(temp) / 'assets' / r.request.url[len(origin):]))
+            page.route(origin+'spotify/'+track_id,lambda r:r.fulfill(body=spotify,content_type='text/plain'))
             page.route(origin+'genius/**',lambda r:r.fulfill(status=404,body=''))
             page.route(origin+'genius/'+slug,lambda r:r.fulfill(body=fixture,content_type='text/plain'))
             url = origin + 'index.html'

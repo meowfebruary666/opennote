@@ -35,19 +35,3 @@ export function previewPosition(buffer,fullDuration){
  }
  return null;
 }
-
-const positions=new Map();
-export async function inspectPreview(track,signal){
- if(!track.preview||track.file||!track.src||!track.fullDuration)return null;
- const url=new URL(track.src);
- if(url.origin!=='https://audio-ssl.itunes.apple.com'||!url.pathname.startsWith('/itunes-assets/')||
-   !url.pathname.endsWith('.m4a'))return null;
- const key=track.src+'|'+track.fullDuration;
- if(positions.has(key))return positions.get(key);
- const response=await fetch(url,{headers:{Range:'bytes=0-32767'},signal,credentials:'omit',redirect:'error'});
- if(!response.ok||Number(response.headers.get('content-length'))>4e6)return null;
- const start=previewPosition(await response.arrayBuffer(),track.fullDuration);
- if(positions.size>=80)positions.delete(positions.keys().next().value);
- positions.set(key,start);
- return start;
-}

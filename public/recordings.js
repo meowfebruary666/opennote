@@ -13,7 +13,17 @@ const previews={
  617154366:[3735335,48.1,'6906185026678279401'],
  1122782283:[7754279,42.6,'10593596652344378873']
 };
+const spotifyClips={
+ '4Na0siMtWOW9pJoWJ1Ponv':[34274747,84.7,'b0df587478b3aab22ebb6ed8c8178cfe0307e61c'],
+ '6MXXY2eiWkpDCezVCc0cMH':[571255,130.3,'db99c81aacfb47b85a37bbc131556a53c2547a63'],
+ '52ojopYMUzeNcudsoz7O9D':[303911,170.47,'5a899c2e48f474ac5cc4cd4472596f328331170a'],
+ '5Qv2Nby1xTr9pQyjkrc94J':[33984,121.5,'6651c3f7d1f36876785355e7094b1f57212ce4fd'],
+};
 export function recording(track){
+ if(track.spotifyId){
+   const clip=spotifyClips[track.spotifyId];
+   return clip&&track.src==='https://p.scdn.co/mp3-preview/'+clip[2]?clip:null;
+ }
  const id=track.appleId??(track.id==='exit-music'?1097861833:track.id.replace(/^apple-/,''));
  const clip=previews[id];
  return track.preview&&clip&&track.src?.split('?')[0].endsWith('/mzaf_'+clip[2]+'.plus.aac.p.m4a')?clip:null;

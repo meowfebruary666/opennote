@@ -1,4 +1,3 @@
-import {inspectPreview} from './preview.js';
 import {lookup,songInfo} from './lookup.js';
 import {lyrics} from './tracks.js';
 import {recording,wordTimes,separateVocals,measuredLines} from './recordings.js';
@@ -95,10 +94,6 @@ export async function fetchCaption(track,request){
      return value;
    },e=>{cache.delete(key);throw e}));
  }
- // Read the small MP4 header in parallel with the lyrics. This avoids
- // waiting for an entire transcription on ordinary timed previews.
- const detected=track.preview&&!clip&&track.previewStart==null?
-   inspectPreview(track,AbortSignal.timeout(4500)).catch(()=>null):null;
  const result=await cache.get(key);
  if(!result)return null;
  const {text,words}=result;
@@ -119,7 +114,7 @@ export async function fetchCaption(track,request){
    for(const line of lines)line.time=line.fraction*track.duration;
  }
  const known=clip&&(clip[0]===result.id||measured)?clip[1]:null;
- const marker=track.preview?(timed?track.previewStart??known??await detected:null):0;
+ const marker=track.preview?(timed?track.previewStart??known:null):0;
  const offset=Number.isFinite(marker)&&marker>=0&&timedLines(lines,marker,track.duration).length?marker:null;
  return restoreTiming(track,{lines,offset,id:result.id,timed,partial,approximate:!timed||offset==null,source:result.source,url:result.url});
 }

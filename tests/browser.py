@@ -3,16 +3,9 @@ from pathlib import Path
 import secrets,sys
 import os, shutil, tempfile, subprocess, time, urllib.request, atexit
 temp = tempfile.TemporaryDirectory()
-# Keep the account and sharing tests independent of Apple's availability.
+# Keep the account and sharing tests independent of Spotify's availability.
 stub = '''
 import server, uvicorn
-def lookup(song_id):
- assert song_id==1109715293
- return dict(appleId=song_id,id="apple-1109715293",albumId=1109714933,artist="radiohead",
-             album="in rainbows",title="all i need",bpm=88,preview=True,lines=[],duration=30,
-             cover="covers/in-rainbows.jpg",src="https://audio-ssl.itunes.apple.com/itunes-assets/example.m4a",
-             store="https://music.apple.com/us/album/1109714933?i=1109715293")
-server.lookup=lookup
 uvicorn.run(server.app,host="127.0.0.1",port=3123,access_log=False)
 '''
 server = subprocess.Popen([sys.executable,'-c',stub], env={**os.environ,'OPENNOTE_DB':temp.name+'/accounts.sqlite3','PORT':'3123'})
@@ -34,7 +27,7 @@ with sync_playwright() as pw:
   p=b.new_page(viewport=dict(width=390,height=844),reduced_motion='reduce')
   p.set_default_timeout(3800)
   p.on('pageerror',lambda e: errors.append(str(e)))
-  p.route("https://audio-ssl.itunes.apple.com/**",lambda route:route.fulfill(path="tests/fixtures/import.mp3",content_type="audio/mpeg"))
+  p.route("https://p.scdn.co/**",lambda route:route.fulfill(path="tests/fixtures/import.mp3",content_type="audio/mpeg"))
   p.route("**/music/api/lyrics",lambda route:route.fulfill(json={'lyrics':None}))
   p.goto(url)
   p.click('#welcome .guest')
@@ -103,7 +96,20 @@ with sync_playwright() as pw:
  p.reload()
  p.click('#addNote')
  assert p.locator('.row').count()==4
- assert p.locator('.row small').all_inner_texts() and all('apple music preview' in text for text in p.locator('.row small').all_inner_texts())
+ assert p.locator('.row small').all_inner_texts() and all('spotify preview' in text for text in p.locator('.row small').all_inner_texts())
+ assert p.evaluate("""async()=>{
+  const {metadata,spotifyId,resolveNote}=await import('./spotify.js');
+  const id='6RUKPb4LETWmmr3iAEQktW', url='https://open.spotify.com/track/'+id;
+  if(spotifyId('spotify:track:'+id)!==id||spotifyId(url+'?si=test')!==id)return false;
+  try{spotifyId(url.replace('.com/','.com.invalid/'));return false}catch{}
+  const meta=(name,value)=>'<meta property="'+name+'" content="'+value+'">';
+  const html=meta('og:url',url)+meta('og:title','sample')+meta('og:description','artist')+
+    meta('og:type','music.song')+meta('og:audio','https://invalid.example/file');
+  const profile={apple:{spotifyId:id,noteStart:3}};
+  await resolveNote(profile,[],async()=>{throw Error()});
+  return !metadata(id,html).src&&profile.apple.store===url&&profile.apple.noteStart===3;
+ }"""
+ )
  p.fill('#query','afterglow')
  assert p.locator('.row').count()==0
  p.click('[data-page=home]')
@@ -251,10 +257,10 @@ with sync_playwright() as pw:
   query=route.request.post_data_json
   if 'recording' not in query:
    assert query['artist'] and query['title'] and 'file' not in query
-   words="- text: first cue\n  start_ms: 30050\n  end_ms: 32000\n  words:\n  - text: first\n    start_ms: 30050\n  - text: cue\n    start_ms: 31100"
-   return route.fulfill(json={'lyrics':dict(id=8,timed=True,text='[00:30.05]first cue',alternate=words)})
+   words="- text: first cue\n  start_ms: 84700\n  end_ms: 86650\n  words:\n  - text: first\n    start_ms: 84700\n  - text: cue\n    start_ms: 85750"
+   return route.fulfill(json={'lyrics':dict(id=8,timed=True,text='[01:24.70]first cue',alternate=words)})
   recording=query['recording']
-  offset={34274747:30.05,571255:44.7,303911:153,33984:29.8}[recording]
+  offset={34274747:84.7,571255:130.3,303911:170.47,33984:121.5}[recording]
   def mark(t):return f'[{int(t//60):02d}:{t%60:05.2f}]'
   text=mark(offset)+'first cue\n'+mark(offset+2)+'second cue'
   route.fulfill(json={'lyrics':dict(id=recording,timed=True,text=text)})
@@ -279,12 +285,12 @@ with sync_playwright() as pw:
  p.click('#close')
  assert p.url==url
  p.set_viewport_size(dict(width=320,height=568))
- p.route("https://is1-ssl.mzstatic.com/**",lambda route:route.fulfill(path="public/covers/currents.jpg",headers={"Access-Control-Allow-Origin":"*"},content_type="image/jpeg"))
+ p.route("https://i.scdn.co/**",lambda route:route.fulfill(path="public/covers/currents.jpg",headers={"Access-Control-Allow-Origin":"*"},content_type="image/jpeg"))
  for slug,font in [('good-morning','fred'),('currents','fraunces'),('in-rainbows','barlowcondensed')]:
   p.goto(url+'?preview='+slug)
   p.wait_for_selector('#lyrics[aria-label=lyrics]')
   check_caption(p,font)
-  if slug=='in-rainbows':centered(p)
+  if slug in ('in-rainbows','good-morning'):centered(p)
   else:fills_screen(p)
   if slug=='currents':
    assert p.get_attribute('#world','src').endswith('covers/currents.jpg')

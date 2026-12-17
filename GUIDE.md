@@ -14,11 +14,11 @@ on mobile, an existing encrypted @siberia profile at the first launch of 1.3.0 g
 
 ## friends on mobile
 
-tap add friend, then create my invite. your username is included. sharing your current text and apple song is optional. copy the invite and share it privately. your friend pastes it in add friend, checks your name and taps accept. swap invites to add each other. invites are signed, readable by anyone holding them and valid for seven days. send a new one to refresh a saved note. device usernames are local and there is no central directory. removing a friend deletes their saved snapshot from your profile.
+tap add friend, then create my invite. your username is included. sharing your current text and spotify track is optional. copy the invite and share it privately. your friend pastes it in add friend, checks your name and taps accept. swap invites to add each other. invites are signed, readable by anyone holding them and valid for seven days. send a new one to refresh a saved note. device usernames are local and there is no central directory. removing a friend deletes their saved snapshot from your profile.
 
 ## using multiple devices on the web
 
-open the online player in your browser and use the same chatgpt account on each authorized device. choose a username once. the server stores your profile, note, apple music selection, friends and email preferences. other open home screens refresh on focus and every 12 seconds. if two edits conflict, reload before saving again.
+open the online player in your browser and use the same chatgpt account on each authorized device. choose a username once. the server stores your profile, note, spotify selection, friends and email preferences. other open home screens refresh on focus and every 12 seconds. if two edits conflict, reload before saving again.
 
 device-only accounts remain separate. passwords, device notes, photos and imported audio are never automatically uploaded. the hosted service’s access settings determine who can sign in.
 
@@ -93,15 +93,15 @@ in the online player, go to profile, enter your address under verify email and t
 
 ## music and notes
 
-tap + beside a song or the waveform in the player to choose where a note starts. drag the slider, tap listen and save note. apple previews are limited to the available clip. imported tracks use the full file. mobile friends use the in-app friends section.
+tap + beside a song or the waveform in the player to choose where a note starts. drag the slider, tap listen and save note. spotify previews are limited to the available clip. imported tracks use the full file. mobile friends use the in-app friends section.
 
 the lyrics menu’s original lyrics switch shows the provider’s text without the app’s preview masking. the recording and any omissions in the source stay unchanged.
 
-add up to 120 characters, a song or both. search by title, artist or album, or paste an apple music link. tap the artwork to pause or resume, swipe sideways to change tracks and swipe down to close. on a keyboard, use space, arrow keys and escape.
+add up to 120 characters, a song or both. search in spotify, choose share → copy song link, then paste it in note. spotify:track uris also work. tap the artwork to pause or resume, swipe sideways to change tracks and swipe down to close. on a keyboard, use space, arrow keys and escape.
 
-catalog playback uses short previews from apple’s us store. the local server accepts an optional `APPLE_MUSIC_DEVELOPER_TOKEN` and falls back to public itunes search. keep the token on the server. personal playlists and subscription playback are unavailable.
+opennote requests public track details from spotify. previews play in the app when available. tracks without a preview open in spotify. full subscription playback and playlists are unavailable in opennote.
 
-opennote checks lrclib and then tries the public song page on genius. availability depends on the recording and the provider. checked previews use their recording and exact audio asset. for other apple previews with timed lyrics, the player checks the clip’s aac edit list for a unique whole-second cut within the track. the frame offset repeats every 256 seconds at 44.1 khz. if there are multiple possible cuts, the file format differs or timestamps are missing, the player tries to match an on-device english transcription to the provider’s lyrics. word timing uses the selected recording first. missing cues can come from matching words at nearby timestamps on another edition. if a timed line still has no word cues, opennote estimates word boundaries from changes in the audio on the device. these estimates can drift with drums, long notes or overlapping vocals. the lyrics menu indicates when estimates are used. silence, cut-off phrases and uncertain matches can fall back to whole lines. reduced motion keeps the word highlighting without the animated sweep.
+opennote checks lrclib and then tries the public song page on genius. availability depends on the recording and the provider. checked previews use their recording and exact audio asset. for other spotify previews with timed lyrics, the player checks the clip’s aac edit list for a unique whole-second cut within the track. the frame offset repeats every 256 seconds at 44.1 khz. if there are multiple possible cuts, the file format differs or timestamps are missing, the player tries to match an on-device english transcription to the provider’s lyrics. word timing uses the selected recording first. missing cues can come from matching words at nearby timestamps on another edition. if a timed line still has no word cues, opennote estimates word boundaries from changes in the audio on the device. these estimates can drift with drums, long notes or overlapping vocals. the lyrics menu indicates when estimates are used. silence, cut-off phrases and uncertain matches can fall back to whole lines. reduced motion keeps the word highlighting without the animated sweep.
 
 the speech recognizer runs only for previews without a known lyric match. the first pass may take most of the clip. play again to see the saved timing from the start. it needs a browser with webassembly simd and a compatible audio decoder. no microphone or audio upload is used. if neither lyric provider has text, opennote can show timestamped phrases transcribed directly from the preview. these are labeled auto-transcribed and may contain errors. recognition results for up to ten previews stay in memory while the app is open.
 
@@ -111,7 +111,7 @@ imports use embedded lyrics. you can paste lyrics, add an lrc file or enable fin
 
 use song font in the lyrics menu to override automatic lettering. opennote mixes 30 bundled font families with per-track weight, spacing and line height. choices stay on this device.
 
-local audio files can be up to 40 mb. embedded artwork, tempo and track tags are read on the device. add a jpeg, png or webp cover up to 12 mb. use note → edit to choose the focal point and typeface. portrait lookup sends the artist and album or song title to apple. the player checks for a portrait frame, then estimates how much detail would be lost in a fullscreen crop. when the fit is uncertain it centers the complete cover. a manual focus point overrides automatic framing.
+local audio files can be up to 40 mb. embedded artwork, tempo and track tags are read on the device. add a jpeg, png or webp cover up to 12 mb. use note → edit to choose the focal point and typeface. the player estimates how much detail would be lost in a fullscreen crop. when the fit is uncertain it centers the complete cover. a manual focus point overrides automatic framing.
 
 ## tests and assets
 

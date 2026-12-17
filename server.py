@@ -17,7 +17,7 @@ from fastapi.responses import RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 import uvicorn
-from catalog import router as catalog_router, lookup
+from catalog import router as catalog_router
 
 root = Path(__file__).parent.resolve()
 dbfile = Path(os.getenv("OPENNOTE_DB", Path.home()/".opennote"/"accounts.sqlite3"))
@@ -83,7 +83,7 @@ async def protect(req:Request, call_next):
     response = await call_next(req)
     if req.url.path.startswith('/music'):
         response.headers.update({
-         'Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data: https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com; connect-src 'self' https://audio-ssl.itunes.apple.com; media-src 'self' blob: https://audio-ssl.itunes.apple.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
+         'Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data: https://i.scdn.co; connect-src 'self' https://p.scdn.co; media-src 'self' blob: https://p.scdn.co; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
          'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
          'Permissions-Policy':'microphone=(), camera=(), geolocation=()'})
     if api: response.headers['Cache-Control']='no-store'
@@ -94,7 +94,7 @@ class Preferences(BaseModel):
     avatar: int = Field(ge=0,le=5)
     song: int = Field(ge=0,le=5)
     noteStart: float = Field(default=0,ge=0,lt=30)
-    appleId: int | None = Field(default=None, ge=1, lt=10**12)
+    spotifyId: str | None = Field(default=None,pattern=r'^[A-Za-z0-9]{22}$')
     noteText: str | None = Field(default=None, max_length=120)
     genres: str | None = Field(default=None,max_length=120)
     display: str = Field(default='',max_length=24)
@@ -112,7 +112,7 @@ class Credentials(BaseModel):
     avatar: int = Field(ge=0,le=5)
     song: int = Field(ge=0,le=5)
     noteStart: float = Field(default=0,ge=0,lt=30)
-    appleId: int | None = Field(default=None, ge=1, lt=10**12)
+    spotifyId: str | None = Field(default=None,pattern=r'^[A-Za-z0-9]{22}$')
     noteText: str | None = Field(default=None, max_length=120)
     accepted: bool = False
 
@@ -125,13 +125,10 @@ def token(req):
 def user(db, req):
     return db.execute('SELECT p.* FROM profiles p JOIN sessions s ON p.id=s.uid WHERE s.token=? AND s.expires>?',(token(req),time.time())).fetchone()
 
-def apple_note(song_id, start, previous=None):
+def spotify_note(song_id, start):
     if song_id is None:
         return None
-    if previous and json.loads(previous)['appleId'] == song_id:
-        return json.dumps({**json.loads(previous),"noteStart":start})
-    # The client is only allowed to choose an ID. Resolve all URLs server-side.
-    return json.dumps({**lookup(song_id),"noteStart":start}, separators=(',', ':'))
+    return json.dumps({'spotifyId':song_id,'noteStart':start},separators=(',',':'))
 
 
 def note_text(value):
@@ -243,7 +240,7 @@ def auth(req:Request, credentials:Credentials):
         with hash_slots:
             check=hashlib.scrypt(pwd.encode(),salt=salt,n=32768,r=8,p=2,maxmem=67108864)
         if credentials.signup:
-            apple = apple_note(credentials.appleId,credentials.noteStart)
+            apple = spotify_note(credentials.spotifyId,credentials.noteStart)
             try:
                 db.execute('INSERT INTO profiles (name,salt,verifier,avatar,song,apple,note_text,display,genres) VALUES(?,?,?,?,?,?,?,?,?)',
                            (name,salt,check,credentials.avatar,credentials.song,apple,note_text(credentials.noteText),display_name(credentials.display),music_genres(credentials.genres)))
@@ -268,7 +265,7 @@ def settings(req:Request,p:Preferences):
     with closing(connect()) as db, db:
         row=user(db,req)
         if not row: raise HTTPException(401,'please log in again.')
-        apple = apple_note(p.appleId, p.noteStart, row['apple'])
+        apple = spotify_note(p.spotifyId, p.noteStart)
         text = row['note_text'] if p.noteText is None else note_text(p.noteText)
         db.execute('UPDATE profiles SET avatar=?,song=?,apple=?,note_text=?,email=?,updates=?,sharing=?,display=?,genres=? WHERE id=?',
                    (p.avatar,p.song,apple,text,p.email if p.updates else None,p.updates,p.sharing,display,row['genres'] if p.genres is None else music_genres(p.genres),row['id']))

@@ -27,9 +27,9 @@ public final class MainActivity extends Activity {
         String path = url.getPath();
         if (path == null || path.contains("..") || !"https".equals(url.getScheme())) return error();
         try {
-            boolean portrait=path.matches("/portrait/[1-9][0-9]{0,11}");
-            if (portrait || path.matches("/genius/[a-zA-Z0-9-]{1,212}-lyrics")) {
-                URL urlPage=new URL(portrait ? "https://music.apple.com/us/album/"+path.substring(10)
+            boolean spotify=path.matches("/spotify/[a-zA-Z0-9]{22}");
+            if (spotify || path.matches("/genius/[a-zA-Z0-9-]{1,212}-lyrics")) {
+                URL urlPage=new URL(spotify ? "https://open.spotify.com/track/"+path.substring(9)
                         : "https://genius.com/"+path.substring(8));
                 HttpURLConnection con=(HttpURLConnection)urlPage.openConnection();
                 con.setConnectTimeout(5000);
@@ -37,22 +37,6 @@ public final class MainActivity extends Activity {
                 con.setInstanceFollowRedirects(false);
                 try {
                     int status=con.getResponseCode();
-                    // Numeric Apple album URLs redirect to a canonical slug.
-                    if (portrait && (status==301 || status==302 || status==307 || status==308)) {
-                        String location=con.getHeaderField("Location");
-                        if (location==null) return error();
-                        URL next=new URL(urlPage,location);
-                        if (!"https".equals(next.getProtocol()) || !"music.apple.com".equals(next.getHost())
-                                || next.getUserInfo()!=null || next.getPort()!=-1
-                                || !next.getPath().startsWith("/us/album/")
-                                || !next.getPath().endsWith("/"+path.substring(10))) return error();
-                        con.disconnect();
-                        con=(HttpURLConnection)next.openConnection();
-                        con.setConnectTimeout(5000);
-                        con.setReadTimeout(6000);
-                        con.setInstanceFollowRedirects(false);
-                        status=con.getResponseCode();
-                    }
                     if (status!=200 || con.getContentLengthLong()>3000000) return error();
                     try (InputStream stream=con.getInputStream()) {
                         ByteArrayOutputStream body=new ByteArrayOutputStream();
@@ -65,17 +49,6 @@ public final class MainActivity extends Activity {
                         return new WebResourceResponse("text/plain","utf-8",new ByteArrayInputStream(body.toByteArray()));
                     }
                 } finally { con.disconnect(); }
-            }
-            if (path.equals("/catalog/search") || path.equals("/catalog/lookup")) {
-                String query = url.getEncodedQuery();
-                if (query == null || query.length()>2500) return error();
-                URL target = new URL("https://itunes.apple.com/"+path.substring(9)+"?"+query);
-                HttpURLConnection con=(HttpURLConnection)target.openConnection();
-                con.setConnectTimeout(8000);
-                con.setReadTimeout(10000);
-                con.setInstanceFollowRedirects(false);
-                if (con.getResponseCode()!=200) { con.disconnect(); return error(); }
-                return new WebResourceResponse("application/json","utf-8",con.getInputStream());
             }
             String ext = path.substring(path.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
             String mime=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
@@ -119,7 +92,7 @@ public final class MainActivity extends Activity {
             }
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest request) {
                 Uri u=request.getUrl();
-                if ("https".equals(u.getScheme()) && ("music.apple.com".equals(u.getHost()) ||
+                if ("https".equals(u.getScheme()) && ("open.spotify.com".equals(u.getHost()) ||
                     "genius.com".equals(u.getHost()) || "lrclib.net".equals(u.getHost()))) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW,u)); }
                     catch (android.content.ActivityNotFoundException ignored) {}

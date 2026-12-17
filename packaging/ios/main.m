@@ -6,9 +6,9 @@
 #endif
 
 // Expose only catalog queries and public song pages to the bundled player.
-@interface AppleCatalog : NSObject <WKScriptMessageHandlerWithReply>
+@interface MusicCatalog : NSObject <WKScriptMessageHandlerWithReply>
 @end
-@implementation AppleCatalog
+@implementation MusicCatalog
 - (void)userContentController:(WKUserContentController *)controller
       didReceiveScriptMessage:(WKScriptMessage *)message
                  replyHandler:(void (^)(id, NSString *))reply {
@@ -18,7 +18,7 @@
         return;
     }
     NSURL *url = 0;
-    BOOL portrait = [path hasPrefix:@"portrait/"];
+    BOOL spotify = [path hasPrefix:@"spotify/"];
     BOOL songPage = [path hasPrefix:@"genius/"];
     if (songPage && [path hasSuffix:@"-lyrics"] && path.length <= 226) {
         NSString *slug = [path substringFromIndex:7];
@@ -30,21 +30,21 @@
             }
         }
         url = [NSURL URLWithString:[@"https://genius.com/" stringByAppendingString:slug]];
-    } else if (portrait && path.length>9 && path.length<=21) {
-        NSString *album = [path substringFromIndex:9];
-        for (unsigned long i=0; i<album.length; i++) {
-            unsigned short c=[album characterAtIndex:i];
-            if (c<(i?'0':'1') || c>'9') { reply(0, @"invalid album"); return; }
+    } else if (spotify && path.length==30) {
+        NSString *track = [path substringFromIndex:8];
+        for (unsigned long i=0; i<track.length; i++) {
+            unsigned short c=[track characterAtIndex:i];
+            if (!(c>='a' && c<='z') && !(c>='A' && c<='Z') && !(c>='0' && c<='9')) {
+                reply(0, @"invalid track"); return;
+            }
         }
-        url = [NSURL URLWithString:[@"https://music.apple.com/us/album/" stringByAppendingString:album]];
-    } else if ([path hasPrefix:@"search?"] || [path hasPrefix:@"lookup?"]) {
-        url = [NSURL URLWithString:[@"https://itunes.apple.com/" stringByAppendingString:path]];
+        url = [NSURL URLWithString:[@"https://open.spotify.com/track/" stringByAppendingString:track]];
     }
     if (!url) { reply(0, @"invalid search"); return; }
     [[[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSString *json = 0;
         if (!error && data.length && data.length <= 3000000 &&
-            (!portrait || [response.URL.absoluteString hasPrefix:@"https://music.apple.com/"]) &&
+            (!spotify || [response.URL.absoluteString hasPrefix:@"https://open.spotify.com/"]) &&
             (!songPage || [response.URL.absoluteString hasPrefix:@"https://genius.com/"])) {
             json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
         }
@@ -75,8 +75,8 @@
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     UIViewController *controller = [[UIViewController alloc] init];
     WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
-    [config.userContentController addScriptMessageHandlerWithReply:[[AppleCatalog alloc] init]
-        contentWorld:[WKContentWorld pageWorld] name:@"apple"];
+    [config.userContentController addScriptMessageHandlerWithReply:[[MusicCatalog alloc] init]
+        contentWorld:[WKContentWorld pageWorld] name:@"music"];
     config.mediaTypesRequiringUserActionForPlayback = 0;
     self.browser = [[WKWebView alloc] initWithFrame:self.window.bounds configuration:config];
     self.browser.navigationDelegate = self;
@@ -107,7 +107,7 @@
         return;
     }
     decision(WKNavigationActionPolicyCancel);
-    if ([url.absoluteString hasPrefix:@"https://music.apple.com/"] ||
+    if ([url.absoluteString hasPrefix:@"https://open.spotify.com/"] ||
         [url.absoluteString hasPrefix:@"https://genius.com/"] ||
         [url.absoluteString hasPrefix:@"https://lrclib.net/"]) {
         [[UIApplication sharedApplication] openURL:url options:[NSDictionary dictionary] completionHandler:0];

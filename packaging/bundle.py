@@ -20,8 +20,8 @@ for name in ['style.css','opennote-192.png','logo.svg']:
     shutil.copyfile(Path('public')/name,root/name)
 shutil.copyfile('public/vendor/licenses.txt',root/'licenses.txt')
 policy = ("default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file: 'unsafe-inline'; "
-          "font-src 'self' file:; img-src 'self' file: data: blob: https://*.mzstatic.com; "
-          "media-src blob: https://audio-ssl.itunes.apple.com; connect-src 'self' https://lrclib.net https://audio-ssl.itunes.apple.com; "
+          "font-src 'self' file:; img-src 'self' file: data: blob: https://i.scdn.co; "
+          "media-src blob: https://p.scdn.co; connect-src 'self' https://lrclib.net https://p.scdn.co; "
           "base-uri 'none'; form-action 'none'; frame-src 'none'")
 html=Path('public/index.html').read_text().replace('<head>',f'<head>\n<meta http-equiv="Content-Security-Policy" content="{policy}">')
 html=html.replace('<link rel="manifest" href="app.webmanifest">','').replace('type="module" src="app.js"','defer src="app.js"')

@@ -5,7 +5,7 @@ const securityHeaders={
  'X-Frame-Options':'DENY',
  'Cross-Origin-Resource-Policy':'same-origin'
 };
-const csp="default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self'; img-src 'self' blob: data: https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com; connect-src 'self' https://audio-ssl.itunes.apple.com; media-src 'self' blob: https://audio-ssl.itunes.apple.com";
+const csp="default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self'; img-src 'self' blob: data: https://i.scdn.co; connect-src 'self' https://p.scdn.co; media-src 'self' blob: https://p.scdn.co";
 const json=(data,status=200)=>Response.json(data,{status,headers:{
  ...securityHeaders,'Cache-Control':'private, no-store','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
 }});
@@ -70,7 +70,7 @@ async function remote(url){
  try{
   let target=new URL(url);
   const allowed=target.origin;
-  check(['https://lrclib.net','https://music.apple.com','https://genius.com'].includes(allowed));
+  check(['https://lrclib.net','https://open.spotify.com','https://genius.com'].includes(allowed));
   for(let i=0;i<3;i++){
    const r=await fetch(target.href,{signal:controller.signal,redirect:'manual',credentials:'omit',
      headers:{'Accept-Language':'en-US','User-Agent':'opennote music notes/1.0'}});
@@ -83,7 +83,7 @@ async function remote(url){
     continue;
    }
    if(!r.ok)break;
-   return await boundedText(r,allowed==='https://music.apple.com'?3000000:1500000,true);
+   return await boundedText(r,allowed==='https://open.spotify.com'?3000000:1500000,true);
   }
   throw Error();
  }catch{throw json({detail:'the music service is unavailable.'},502)}
@@ -92,8 +92,8 @@ async function remote(url){
 function selection(n,start=0){
  check(Number.isFinite(start)&&start>=0&&start<30);
  if(n==null)return null;
- check(id(n));
- return JSON.stringify({appleId:n,noteStart:start});
+ check(typeof n==='string'&&/^[a-zA-Z0-9]{22}$/.test(n));
+ return JSON.stringify({spotifyId:n,noteStart:start});
 }
 async function lyrics(q){
  let path;
@@ -123,13 +123,6 @@ async function lyrics(q){
  const text=row?.syncedLyrics||row?.plainLyrics;
  return text&&text.length<=64000?{text,timed:!!row.syncedLyrics,id:row.id,alternate:alternate?.lyricsfile,
    words:row.syncedLyrics&&row.lyricsfile?.length<=250000?row.lyricsfile:undefined}:null;
-}
-async function portrait(n){
- check(id(n));
- const text=await remote('https://music.apple.com/us/album/'+n);
- const m=text.match(/"tallVideoArtwork":.{0,4000}?"motionDetailTall":.{0,3000}?"previewFrame":.{0,500}?"url":"([^"]+)"/);
- const url=m?.[1].replace('{w}','1200').replace('{h}','1600').replace('{f}','jpg');
- return /^https:\/\/is[1-5]-ssl\.mzstatic\.com\/image\/thumb\/[a-zA-Z0-9._%/~+-]+$/.test(url)?url:null;
 }
 function genres(value){
  check(typeof value==='string'&&value.length<=120);
@@ -250,7 +243,7 @@ async function api(req,env,route){
  if(req.method==='GET'&&route==='me')return json({ownerInvite:owner,me:uid?view(await profile()):null,authenticated:!!uid,mailReady:mailReady(env)});
  check(req.method===(route==='notes'?'GET':'POST'),'method not allowed.',405);
  const p=req.method==='POST'?await payload(req):{};
- if(route==='lyrics'||route==='portrait'||route==='genius'){
+ if(route==='lyrics'||route==='spotify'||route==='genius'){
   limitMusic(uid);
   if(route==='genius'){
     fields(p,['path']);
@@ -258,19 +251,21 @@ async function api(req,env,route){
     return json({html:await remote('https://genius.com/'+p.path)});
   }
   if(route==='lyrics')return json({lyrics:await lyrics(p)});
-  fields(p,['albumId']);
-  return json({portrait:await portrait(p.albumId)});
+  fields(p,['id']);
+  check(typeof p.id==='string'&&/^[a-zA-Z0-9]{22}$/.test(p.id));
+  const html=await remote('https://open.spotify.com/track/'+p.id);
+  return json({html:html.split(/<\/head>/i,1)[0].slice(0,200000)});
  }
  check(uid,'sign in to continue.',401);
  const me=await profile();
  if(route==='auth'){
-  fields(p,['genres','name','accepted','avatar','appleId','noteStart','noteText','display']);
+  fields(p,['genres','name','accepted','avatar','spotifyId','noteStart','noteText','display']);
   check(!me&&p.accepted===true&&username(p.name),'choose a username and accept the terms.');
   check(matchAvatar(p.avatar));
   check(p.name!=='siberia'||owner,'that username is reserved.',403);
   const role=owner&&p.name==='siberia'?'owner':'member';
   const result=await sql('INSERT OR IGNORE INTO profiles(uid,name,avatar,library,apple,note_text,display,genres,role) VALUES (?,?,?,?,?,?,?,?,?)',
-    uid,p.name,p.avatar,crypto.randomUUID(),selection(p.appleId,p.noteStart),noteText(p.noteText??''),displayName(p.display??''),genres(p.genres),role).run();
+    uid,p.name,p.avatar,crypto.randomUUID(),selection(p.spotifyId,p.noteStart),noteText(p.noteText??''),displayName(p.display??''),genres(p.genres),role).run();
   check(result.meta.changes,'that name is taken.',409);
   return json(view(await profile()));
  }
@@ -282,7 +277,7 @@ async function api(req,env,route){
  if(route==='notes')return json(await friends());
  if(route==='badges')return badgeAction(sql,me,p);
  if(route==='settings'){
-  fields(p,['genres','avatar','display','appleId','noteStart','noteText','sharing','updates','email','revision']);
+  fields(p,['genres','avatar','display','spotifyId','noteStart','noteText','sharing','updates','email','revision']);
   check(p.revision===me.revision,stale,409);
   if('avatar' in p)check(matchAvatar(p.avatar));
   if('sharing' in p)check(typeof p.sharing==='boolean');
@@ -293,7 +288,7 @@ async function api(req,env,route){
   }
   const result=await sql(`UPDATE profiles SET genres=?,avatar=?,display=?,apple=?,note_text=?,sharing=?,updates=?,email=?,revision=revision+1
     WHERE uid=? AND library=? AND revision=?`,
-    'genres' in p?genres(p.genres):me.genres,p.avatar??me.avatar,p.display??me.display,'appleId' in p?selection(p.appleId,p.noteStart):me.apple,
+    'genres' in p?genres(p.genres):me.genres,p.avatar??me.avatar,p.display??me.display,'spotifyId' in p?selection(p.spotifyId,p.noteStart):me.apple,
     'noteText' in p?noteText(p.noteText):me.note_text,Number(p.sharing??me.sharing),Number(p.updates??me.updates),
     'updates' in p?(p.updates?p.email:null):me.email,uid,me.library,me.revision).run();
   check(result.meta.changes,stale,409);
@@ -333,30 +328,8 @@ async function api(req,env,route){
  }
  return json({},404);
 }
-// The catalog bridge gets an opaque origin, no storage, no app code, and
-// no access to the parent document. Search terms stay in the URL fragment.
-function catalogFrame(origin){
- const nonce=crypto.randomUUID().replaceAll('-','');
- const policy="default-src 'none'; script-src 'nonce-"+nonce+"' https://itunes.apple.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts";
- const html=`<!doctype html><meta charset="utf-8"><title>apple music search</title>
- <script nonce="${nonce}">
- if(window.parent!==window&&self.origin==='null'){
-   const path=decodeURIComponent(location.hash.slice(1));
-   if(path.length<=2500&&/^(search|lookup)\\?[A-Za-z0-9+_.%*&=-]+$/.test(path)){
-     const script=document.createElement('script');
-     window.opennoteResults=data=>parent.postMessage(data,${JSON.stringify(origin)});
-     script.src='https://itunes.apple.com/'+path+'&callback=opennoteResults';
-     script.onerror=()=>window.opennoteResults(null);
-     document.head.append(script);
-   }
- }
- </script>`;
- return new Response(html,{headers:{...securityHeaders,'X-Frame-Options':'SAMEORIGIN',
-   'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':policy,'Cache-Control':'no-store'}});
-}
 export default {async fetch(req,env){
  const url=new URL(req.url);
- if(url.pathname==='/music/api/catalog-frame'&&req.method==='GET')return catalogFrame(url.origin);
  if(url.pathname.startsWith('/music/api/')){
    try{return await api(req,env,url.pathname.slice(11))}
    catch(e){
