@@ -134,14 +134,14 @@ the local index uses track metadata from [spotify tracks dataset by maharshi pan
 
 ## live spotify search
 
-in the [spotify developer dashboard](https://developer.spotify.com/dashboard), register a web api app under your own account. use the exact redirect uri shown under profile → spotify → connect. register each address you plan to use.
+choose profile → spotify → connect and sign in on each device. the android, iphone and web builds share one public client id. the app owner manages redirect uris in the [spotify developer dashboard](https://developer.spotify.com/dashboard).
 
 - android and iphone use `app.opennote.notes://spotify/callback`
 - a hosted installation uses its https origin followed by `/music/`
 - for local development use an explicit loopback ip such as `http://127.0.0.1:3123/music/`
 
-enter only the public client id in opennote, then sign in on spotify. never enter a client secret. spotify controls eligibility, developer mode users, region availability and quotas. if spotify restricts an app to approved accounts, add the intended listeners in the developer dashboard before they connect.
+spotify controls eligibility, developer mode users, region availability and quotas. if spotify restricts an app to approved accounts, add the intended listeners in the developer dashboard before they connect.
 
-the app uses authorization code with pkce and requests no additional account scopes. the access and refresh tokens stay in memory and are cleared on disconnect, logout or reload. the public client id remains on the device. a pending redirect uses a ten-minute verifier. spotify receives connected searches directly. the player still uses short previews where available and opens full recordings in spotify. the bundled index and public spotify links work without signing in.
+the app uses authorization code with pkce and requests no additional account scopes. the access and refresh tokens stay in memory and are cleared on disconnect, logout or reload. a pending redirect uses a ten-minute verifier. spotify receives connected searches directly. the player still uses short previews where available and opens full recordings in spotify. the bundled index and public spotify links work without signing in.
 
 run `node tests/spotify-live.mjs` to check the authorization and search flow with mocked spotify responses.

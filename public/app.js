@@ -934,7 +934,7 @@ if(standalone){
  policies.privacy+='<h3>friends</h3><p>invites contain your username, a public verification key and any note you opt to include. invites are signed, not encrypted. send them privately. removing a friend deletes their saved snapshot here. it cannot recall copies already shared.</p>';
  policies.terms='<h2>terms of service</h2><p>opennote is a personal music player. use files you have permission to use. songs from spotify play as short previews. availability can change. keep your own backup of music and notes.</p>';
 }
-policies.privacy+='<h3>spotify sign-in</h3><p>when connected, searches go directly to spotify. access and refresh tokens stay in memory until disconnect, logout or reload. the public client id is saved on this device. a temporary sign-in challenge is valid for ten minutes.</p>';
+policies.privacy+='<h3>spotify sign-in</h3><p>when connected, searches go directly to spotify. access and refresh tokens stay in memory until disconnect, logout or reload. a temporary sign-in challenge is valid for ten minutes.</p>';
 policies.privacy+='<h3>music style and badges</h3><p>your genres are saved with your profile. recent genre tags stay on this device until you reset them or delete your profile here. tapping a genre searches the on-device index. custom badges appear on your profile and next to notes for accepted friends.</p>';
 const policyLinks='<div class="links"><button data-policy="terms">terms of service</button><button data-policy="privacy">privacy policy</button></div>';
 document.addEventListener('click',e=>{
@@ -1016,7 +1016,7 @@ function profile(){
    await library(photo?'save':'delete','photo:'+owner,photo);
    if(owner===localKey())me.photo=photo;
  });
- spotifySetting(section,localKey(),modal,toast);
+ spotifySetting(section,localKey(),toast);
  $('#change').onclick=()=>showPage('music');
  if(!signed)guestName(section,me.display,async display=>{
    await save({display});

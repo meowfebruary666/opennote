@@ -1,7 +1,7 @@
 // Public Spotify clients use authorization code + PKCE, with no private key.
 const callback='app.opennote.notes://spotify/callback';
 const pendingKey='opennote-spotify-pending';
-const clientKey='opennote-spotify-client';
+const client='4c28a1a9c05847e5b3c301e083074066';
 const native=()=>!!window.opennoteMobile;
 const redirect=()=>native()?callback:location.origin+'/music/';
 const storage=()=>native()?localStorage:sessionStorage;
@@ -15,8 +15,7 @@ export function disconnect(){
  storage().removeItem(pendingKey);
 }
 
-export async function authorization(client,key){
- if(!/^[a-f0-9]{32}$/i.test(client))throw Error('check the public client id.');
+export async function authorization(key){
  const uri=redirect();
  if(!native()&&location.protocol!=='https:'&&!['127.0.0.1','[::1]'].includes(location.hostname))
    throw Error('use https or a loopback ip address for spotify sign-in.');
@@ -30,12 +29,12 @@ export async function authorization(client,key){
  });
 }
 
-async function token(client,fields){
+async function token(fields){
  const r=await fetch('https://accounts.spotify.com/api/token',{
    method:'POST',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
    signal:AbortSignal.timeout(12000),body:new URLSearchParams({client_id:client,...fields})
  });
- if(!r.ok)throw Error('spotify sign-in failed. check your client id and redirect uri.');
+ if(!r.ok)throw Error('spotify sign-in failed. reconnect from profile.');
  const data=await r.json();
  if(typeof data.access_token!=='string'||!data.access_token||!(data.expires_in>0))throw Error('invalid spotify response.');
  return {access:data.access_token,refresh:data.refresh_token||fields.refresh_token,expires:Date.now()+data.expires_in*1000};
@@ -52,16 +51,15 @@ export function takeCallback(){
 export async function finishSpotify(q,key){
  const store=storage(),raw=store.getItem(pendingKey);
  const pending=raw&&JSON.parse(raw);
- if(!pending||pending.state!==q.get('state')||pending.uri!==redirect()||pending.key!==key)
+ if(!pending||pending.client!==client||pending.state!==q.get('state')||pending.uri!==redirect()||pending.key!==key)
    throw Error('spotify sign-in didn’t match this session. reconnect from profile.');
  store.removeItem(pendingKey);
  if(pending.until<Date.now()||!q.get('code')||q.has('error'))throw Error('spotify sign-in cancelled or expired.');
  const attempt=++generation;
- const result=await token(pending.client,{grant_type:'authorization_code',code:q.get('code'),
+ const result=await token({grant_type:'authorization_code',code:q.get('code'),
    code_verifier:pending.verifier,redirect_uri:pending.uri});
  if(attempt!==generation)throw Error('spotify sign-in cancelled.');
- session={...result,key,client:pending.client};
- localStorage.setItem(clientKey,pending.client);
+ session={...result,key};
 }
 
 export async function liveSearch(key,term,offset=0){
@@ -69,7 +67,7 @@ export async function liveSearch(key,term,offset=0){
  if(!auth||auth.key!==key)throw Error('connect spotify from profile.');
  if(auth.expires<=Date.now()+30000){
    if(!auth.refresh){disconnect();throw Error('reconnect spotify from profile.')}
-   auth.renewing??=token(auth.client,{grant_type:'refresh_token',refresh_token:auth.refresh})
+   auth.renewing??=token({grant_type:'refresh_token',refresh_token:auth.refresh})
      .finally(()=>{delete auth.renewing});
    Object.assign(auth,await auth.renewing);
  }
@@ -99,23 +97,20 @@ export async function liveSearch(key,term,offset=0){
  return {songs,next:tracks.next&&offset<1000?offset+10:null};
 }
 
-export function spotifySetting(section,key,modal,toast){
+export function spotifySetting(section,key,toast){
  const row=document.createElement('button');
  row.type='button';row.className='option';row.id='spotifyConnect';
  function draw(){
    row.innerHTML='<span>spotify<small>'+(connected(key)?'live search connected':'live catalog search')+'</small></span><span class="text">'+(connected(key)?'disconnect':'connect')+'</span>';
  }
  draw();section.append(row);
- row.onclick=()=>{
+ row.onclick=async()=>{
    if(connected(key)){disconnect();draw();toast('spotify disconnected');return}
-   modal('<h2>connect spotify</h2><p>sign in with spotify to search its live catalog for this session. full songs open in spotify.</p><form id="spotifySetup"><label>public client id<input autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32" required></label><p>use the public id from your spotify developer app. never enter a client secret.</p><p>register this redirect uri</p><code style="overflow-wrap:anywhere;user-select:all;text-transform:none"></code><p class="error" role="alert"></p><button class="pill">continue to spotify</button></form>');
-   const form=document.querySelector('#spotifySetup'),input=form.querySelector('input');
-   form.querySelector('code').textContent=redirect();
-   input.value=localStorage.getItem(clientKey)||'';
-   form.onsubmit=async e=>{
-     e.preventDefault();
-     try{location.assign(await authorization(input.value.trim(),key))}
-     catch(error){form.querySelector('.error').textContent=error.message}
-   };
+   row.disabled=true;
+   try{
+     const url=await authorization(key);
+     if(row.isConnected)location.assign(url);
+   }catch(error){toast(error.message)}
+   finally{row.disabled=false}
  };
 }
