@@ -5,7 +5,7 @@ const securityHeaders={
  'X-Frame-Options':'DENY',
  'Cross-Origin-Resource-Policy':'same-origin'
 };
-const csp="default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self'; img-src 'self' blob: data: https://i.scdn.co; connect-src 'self' https://p.scdn.co; media-src 'self' blob: https://p.scdn.co";
+const csp="default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self'; img-src 'self' blob: data: https://i.scdn.co; connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://p.scdn.co; media-src 'self' blob: https://p.scdn.co";
 const json=(data,status=200)=>Response.json(data,{status,headers:{
  ...securityHeaders,'Cache-Control':'private, no-store','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
 }});

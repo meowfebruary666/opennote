@@ -1,3 +1,4 @@
+import {connected,disconnect,liveSearch,spotifySetting,takeCallback,finishSpotify} from './spotify-live.js';
 import {searchTracks} from './search.js';
 import {catalog,resolveNote,spotifyLink,collectionRows,parseCollection,migratedId,searchSpotify,openSpotify} from './spotify.js';
 import {activeLine,lyricText,originalLyrics,clipStart,setupPicker} from './player.js';
@@ -260,12 +261,12 @@ function openedTracks(){
  if(openedFor!==localKey()){opened.clear();openedFor=localKey()}
  return opened;
 }
-function music(found=null){
+function music(found=null,nextOffset=null){
  textPreview();
  searchVersion++;
  $('#catalog').disabled=false;
  $('#catalog').hidden=!$('#query').value.trim();
- $('#catalog').textContent='search';
+ $('#catalog').textContent=connected(localKey())?'search spotify':'search';
  $('#fullCatalog').hidden=$('#catalog').hidden||/^(?:https?:|spotify:|open\.spotify\.com)/i.test($('#query').value.trim());
  $('#searchStatus').hidden=true;
  const value=$('#query').value.toLowerCase().trim(), area=$('#results');
@@ -296,7 +297,11 @@ function music(found=null){
       row.querySelector('small').textContent=t.artist+(t.pending?'':t.src?' · spotify preview':' · open in spotify ↗');
       return true;
     }catch(e){
-      if(row.isConnected)toast(e.message);
+      if(t.store&&row.isConnected){
+        t.pending=false;
+        row.querySelector('small').textContent=t.artist+' · open in spotify ↗';
+        toast('preview unavailable. tap again to open spotify or + to save.');
+      }else if(row.isConnected)toast(e.message);
       return false;
     }finally{row.removeAttribute('aria-busy')}
   }
@@ -328,6 +333,23 @@ function music(found=null){
    more.textContent='show more · '+(matches.length-cursor)+' left';
    more.onclick=()=>{more.remove();appendPage()};
    area.append(more);
+ }else if(nextOffset!=null){
+   const more=document.createElement('button');
+   more.className='text moreSongs';
+   more.textContent='more spotify results';
+   more.onclick=async()=>{
+     const version=searchVersion,key=localKey();
+     more.disabled=true;
+     try{
+       const page=await liveSearch(key,$('#query').value.trim(),nextOffset);
+       if(searchVersion!==version||key!==localKey()||!more.isConnected)return;
+       const ids=new Set(matches.map(t=>t.spotifyId));
+       matches.push(...page.songs.filter(t=>!ids.has(t.spotifyId)));
+       nextOffset=page.next;
+       more.remove();appendPage();
+     }catch(e){more.disabled=false;toast(e.message)}
+   };
+   area.append(more);
  }
  }
  appendPage();
@@ -350,7 +372,7 @@ $('#catalog').onclick=async()=>{
   const link=spotifyLink(term);
   const known=[...locals,...(me.spotify?[me.spotify]:[]),...previews];
   const key=localKey();
-  let songs;
+  let songs,next=null,notice='';
   if(link?.kind==='track'){
     const found=previews.find(t=>t.spotifyId===link.id);
     songs=found?[found]:await request('catalog',{term});
@@ -358,7 +380,16 @@ $('#catalog').onclick=async()=>{
     const data=await request('spotify',link);
     songs=(data.html?parseCollection(data.html,link):collectionRows(data,link)).map(t=>previews.find(p=>p.spotifyId===t.spotifyId)||t);
   }else{
-    songs=await searchTracks(term,[...known,...openedTracks().values()]);
+    if(connected(key)){
+      try{
+        const page=await liveSearch(key,term);
+        next=page.next;
+        const local=known.filter(t=>t.file&&(t.title+' '+t.artist).toLowerCase().includes(term.toLowerCase()));
+        songs=[...local,...page.songs.map(song=>previews.find(t=>t.spotifyId===song.spotifyId)||song)];
+        notice='live spotify results';
+      }catch(e){notice=e.message+' showing local matches.'}
+    }
+    if(!songs)songs=await searchTracks(term,[...known,...openedTracks().values()]);
   }
   if(version!==searchVersion||key!==localKey())return;
   if(link){
@@ -368,7 +399,8 @@ $('#catalog').onclick=async()=>{
       if(opened.size>2000)opened.delete(opened.keys().next().value);
     }
   }
-  music(songs);
+  music(songs,next);
+  if(notice){status.hidden=false;status.textContent=notice}
   if(link&&songs.length){
     status.hidden=false;
     status.textContent=link.kind!=='track'?songs.length+' tracks from spotify · searchable this session':
@@ -917,6 +949,7 @@ const policies={
  terms:'<h2>terms of service</h2><p>effective december 14, 2026</p><h3>using opennote</h3><p>opennote is a music player for personal use. you can listen as a guest or create a profile. keep your login private and choose a username that does not impersonate someone else.</p><h3>music and notes</h3><p>guests see their own note on this device. signed-in listeners see their own note and one row per accepted friend. spotify notes use available previews. open the spotify link in the lyrics menu to hear the full song if available. only use audio and lyrics you have permission to use. you keep your rights to your own files.</p><h3>sharing</h3><p>if you turn sharing on, accepted friends can see your selected song and note text. when you request or accept a friendship, both of you see each other’s username, chosen display name and avatar. use a nickname, not contact details. don’t harass others or disrupt the service. turn sharing off at any time in profile.</p><h3>availability</h3><p>this is a preview. service and stored data may change or become unavailable. keep copies of your own music. you can stop using opennote or delete your account in profile.</p>',
  privacy:'<h2>privacy policy</h2><p>effective december 14, 2026</p><h3>your account</h3><p>custom photos and font choices stay on this device.</p><p>opennote stores your username, optional display name, friend requests, friendships, site-specific sign-in identifier, selected avatar, catalog song, note text and preferences on this server. chatgpt manages sign-in. opennote counts recent friend requests to limit spam. opennote does not ask for your chatgpt password.</p><h3>email</h3><p>updates are off by default. updates and verification are separate. requesting a code sends your address to resend for delivery. the code expires after ten minutes. accepted friends see a verification badge, never your address. unverified addresses are cleared after expiry on the next send request. turn off updates and remove the verification email separately to erase both addresses.</p><h3>music on your device</h3><p>imported songs, cover images and lyrics stay in this browser’s local storage and are never uploaded by opennote. they may be accessible to others with access to your device. guest imports, note text, avatar and selected guest song id are shared by guests on this browser. spotify previews load from spotify when available. remove them in the note tab or clear site data.</p><h3>visibility and retention</h3><p>account notes are private unless you enable sharing. friend requests share your username, display name and avatar with the other person. sharing your note makes its text and song visible to accepted friends only. removing a friend ends that access. opennote uses no advertising or analytics trackers. album art and previews load from spotify, which receives your network address. in-app search runs locally. opening a search in spotify sends your search terms to spotify. opennote requests track details from spotify by id. the server stores the id of a selected spotify song. no files are sent. opennote requests lyrics from lrclib for previews using recording ids or song details. if that fails, genius receives the artist and title. for imports, online searches run when you enable them or tap find lyrics. timing adjustments for previews are saved in this browser. hosting infrastructure may process connection data. deleting an account removes its profile and friendships on this server and its imports on this browser. clear site data on any other device separately.</p>'
 };
+policies.privacy+='<h3>spotify sign-in</h3><p>when connected, searches go directly to spotify. access and refresh tokens stay in memory until disconnect, logout or reload. the public client id is saved on this device. a temporary sign-in challenge is valid for ten minutes.</p>';
 policies.privacy+='<h3>music style and badges</h3><p>your genres are saved with your profile. recent genre tags stay on this device until you reset them or delete your profile here. tapping a genre searches the on-device index. custom badges appear on your profile and next to notes for accepted friends.</p>';
 const policyLinks='<div class="links"><button data-policy="terms">terms of service</button><button data-policy="privacy">privacy policy</button></div>';
 document.addEventListener('click',e=>{
@@ -996,6 +1029,7 @@ function profile(){
    await library(photo?'save':'delete','photo:'+owner,photo);
    if(owner===localKey())me.photo=photo;
  });
+ spotifySetting(section,localKey(),modal,toast);
  $('#change').onclick=()=>showPage('music');
  if(!signed)guestName(section,me.display,async display=>{
    await save({display});
@@ -1058,6 +1092,7 @@ async function leave(action){
  try{
    const key=localKey();
    await request(action,{});
+   disconnect();
    if(action==='delete')clearStyle(me);
    if(action==='delete')try{localStorage.removeItem('opennote-original:'+key);localStorage.removeItem('opennote-art-'+key);localStorage.removeItem('opennote-fonts-'+key)}catch{}
    if(action==='delete')await Promise.all([library('delete',key),library('delete','photo:'+key)]).catch(()=>toast('clear site data to remove local files.'));
@@ -1221,7 +1256,25 @@ function directPreview(){
 }
 window.addEventListener('hashchange',directPreview);
 window.addEventListener('pageshow',e=>{if(e.persisted&&signed)location.reload()});
-init().then(()=>{
+const callback=takeCallback();
+const ready=init();
+async function spotifyReturn(q){
+ await ready;
+ const key=localKey();
+ try{
+   await finishSpotify(q,key);
+   if(localKey()!==key){disconnect();return}
+   dialog.close();showPage('music');toast('spotify connected');
+ }catch(e){toast(e.message)}
+}
+window.opennoteReturn=value=>{
+ try{
+   const url=atob(value);
+   if(url.startsWith('app.opennote.notes://spotify/callback?'))spotifyReturn(new URL(url).searchParams);
+ }catch{}
+};
+ready.then(()=>{
+ if(callback){enter();spotifyReturn(callback);return}
  directPreview();
  if(signed||!player.hidden){enter();friendLink()}
  else if(firstVisit())welcome(auth,()=>{

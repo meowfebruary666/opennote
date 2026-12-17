@@ -16,6 +16,25 @@ import java.util.Locale;
 public final class MainActivity extends Activity {
     private static final String HOST="appassets.androidplatform.net";
     private WebView view;
+    private String callback;
+    private boolean ready;
+    private void receive(Intent intent) {
+        String url=intent.getDataString();
+        if (url!=null && url.length()<8192 && url.startsWith("app.opennote.notes://spotify/callback?")) {
+            callback=android.util.Base64.encodeToString(url.getBytes(java.nio.charset.StandardCharsets.UTF_8),android.util.Base64.NO_WRAP);
+            deliver();
+        }
+    }
+    private void deliver() {
+        if (ready && callback!=null) {
+            view.evaluateJavascript("window.opennoteReturn('"+callback+"')",null);
+            callback=null;
+        }
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        receive(intent);
+    }
     private ValueCallback<Uri[]> pending;
     private static WebResourceResponse error() {
         return new WebResourceResponse("text/plain","utf-8",404,"Not Found",null,
@@ -88,12 +107,17 @@ public final class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         CookieManager.getInstance().setAcceptCookie(false);
         view.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView w,String url) {
+                ready=("https://"+HOST+"/index.html").equals(url);
+                deliver();
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest request) {
                 return resource(request.getUrl());
             }
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest request) {
                 Uri u=request.getUrl();
                 if ("https".equals(u.getScheme()) && ("open.spotify.com".equals(u.getHost()) ||
+                    ("accounts.spotify.com".equals(u.getHost()) && "/authorize".equals(u.getPath())) ||
                     "genius.com".equals(u.getHost()) || "lrclib.net".equals(u.getHost()))) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW,u)); }
                     catch (android.content.ActivityNotFoundException ignored) {}
@@ -118,6 +142,7 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
+        receive(getIntent());
         view.loadUrl("https://"+HOST+"/index.html");
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {

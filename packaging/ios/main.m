@@ -72,9 +72,32 @@
 @property(nonatomic,strong) UIWindow *window;
 @property(nonatomic,strong) WKWebView *browser;
 @property(nonatomic) BOOL retried;
+@property(nonatomic) BOOL ready;
+@property(nonatomic,strong) NSString *callback;
 @end
 
 @implementation OpennoteSceneDelegate
+
+- (void)deliverCallback {
+    if (!self.ready || !self.callback) return;
+    NSString *script = [[@"window.opennoteReturn('" stringByAppendingString:self.callback] stringByAppendingString:@"')"];
+    self.callback = 0;
+    [self.browser evaluateJavaScript:script completionHandler:0];
+}
+
+- (void)scene:(UIScene *)scene openURLContexts:(NSSet *)contexts {
+    UIOpenURLContext *context = [contexts anyObject];
+    NSString *url = context.URL.absoluteString;
+    if (url.length < 8192 && [url hasPrefix:@"app.opennote.notes://spotify/callback?"]) {
+        self.callback = [[url dataUsingEncoding:NSUTF8StringEncoding] base64EncodedStringWithOptions:0];
+        [self deliverCallback];
+    }
+}
+
+- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    self.ready = 1;
+    [self deliverCallback];
+}
 
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session
       options:(UISceneConnectionOptions *)options {
@@ -89,10 +112,12 @@
     controller.view = self.browser;
     self.window.rootViewController = controller;
     [self.window makeKeyAndVisible];
+    [self scene:scene openURLContexts:options.URLContexts];
     [self loadPage];
 }
 
 - (void)loadPage {
+    self.ready = 0;
     NSURL *url = [[NSBundle mainBundle] URLForResource:@"index" withExtension:@"html"];
     if (url) {
         [self.browser loadFileURL:url allowingReadAccessToURL:[url URLByDeletingLastPathComponent]];
@@ -113,7 +138,8 @@
         return;
     }
     decision(WKNavigationActionPolicyCancel);
-    if ([url.absoluteString hasPrefix:@"https://open.spotify.com/"] ||
+    if ([url.absoluteString hasPrefix:@"https://accounts.spotify.com/authorize?"] ||
+        [url.absoluteString hasPrefix:@"https://open.spotify.com/"] ||
         [url.absoluteString hasPrefix:@"https://genius.com/"] ||
         [url.absoluteString hasPrefix:@"https://lrclib.net/"]) {
         [[UIApplication sharedApplication] openURL:url options:[NSDictionary dictionary] completionHandler:0];

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; img-src 'self' blob: data: https://i.scdn.co; media-src 'self' blob: https://p.scdn.co">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://p.scdn.co; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; img-src 'self' blob: data: https://i.scdn.co; media-src 'self' blob: https://p.scdn.co">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#09090a">
 <meta name="apple-mobile-web-app-title" content="opennote">
@@ -13,7 +13,7 @@
 <link rel="manifest" href="app.webmanifest">
 <link rel="preload" href="fonts/fredoka.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="style.css">
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=3"></script>
 </head>
 <body>
 <header>

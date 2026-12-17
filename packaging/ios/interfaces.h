@@ -108,3 +108,23 @@ enum { WKNavigationActionPolicyCancel=0, WKNavigationActionPolicyAllow=1 };
 @interface NSDictionary : NSObject
 + (instancetype)dictionary;
 @end
+
+@class WKNavigation;
+@interface NSSet : NSObject
+- (id)anyObject;
+@end
+@interface UISceneConnectionOptions : NSObject
+@property(readonly) NSSet *URLContexts;
+@end
+@interface UIOpenURLContext : NSObject
+@property(readonly) NSURL *URL;
+@end
+@interface NSString (Spotify)
+- (NSData *)dataUsingEncoding:(unsigned long)encoding;
+@end
+@interface NSData (Spotify)
+- (NSString *)base64EncodedStringWithOptions:(unsigned long)options;
+@end
+@interface WKWebView (Spotify)
+- (void)evaluateJavaScript:(NSString *)script completionHandler:(void (^)(id, NSError *))handler;
+@end
