@@ -1,3 +1,4 @@
+import {crabBurst,crabCue} from './crabs.js';
 import {musicSearch,artistRows} from './music-search.js';
 import {openArtist} from './artist-page.js';
 import {artistMatch,cachedPreview} from './apple.js';
@@ -714,6 +715,7 @@ function startAudio(){
  audio.play().catch(e=>{if(e.name!=='AbortError')toast('can’t play this audio. try another song.')});
 }
 function closePlayer(){
+ crabs.clear();
  picker.hide();
  stopTracking?.();
  stopListening();
@@ -731,7 +733,8 @@ function closePlayer(){
  returnFocus?.focus({preventScroll:true});
  artistPage?.restore();
 }
-let cues=[];
+const crabs=crabBurst(player);
+let cues=[],burst=null;
 function syncLyrics(t){
  if(!displayLines.length){
    if(reduced.matches)return;
@@ -834,7 +837,7 @@ function lyricSheet(){
    });
  }
  if(displayLines.length)action(showLyrics?'hide lyrics':'show lyrics',()=>{
-  showLyrics=!showLyrics;textMode();dialog.close();
+  showLyrics=!showLyrics;textMode();tick();dialog.close();
  });
  if(!rows.length&&!caption?.instrumental&&!listening&&lyricState!=='finding lyrics…'){
   if(track.file)$('#syncHint').textContent=lyricState||'search lrclib and genius by artist and title. your file stays here.';
@@ -912,6 +915,7 @@ function tick(){
    const phrase=lyricText(lines[n]?.text,original,current)||(gap?'instrumental':current.title);
    box.classList.toggle("longTitle",!lines.length&&phrase.length>38);
    box.classList.toggle('dense',phrase.length>44);
+   burst=crabCue(current,lines[n],lines[n+1]?.time);
    const stamps=lines[n]?.words;
    const words=stamps?stamps.map(w=>lyricText(w.value,original,current)):phrase.split(/\s+/);
    const until=lines[n]?.end??lines[n+1]?.time??len;
@@ -921,6 +925,7 @@ function tick(){
    words.forEach((value,i)=>{
      const word=document.createElement('span');word.textContent=value;
      word.style.setProperty('--lag',Math.min(i*.04,.28)*60/current.bpm+'s');
+     if(burst?.index===i)burst.word=word;
      const stamp=stamps?.[i];
      if(stamp)cues.push({word,at:stamp.at,until:Math.max(stamp.at+.01,stamp.end??until)});
      else if(!lines.length)cues.push({word});
@@ -933,6 +938,7 @@ function tick(){
    if(!reduced.matches && follow.textContent)follow.animate([{opacity:0,transform:'translateY(12px)'},{opacity:.66,transform:'none'}],{duration:600});
  }
  syncLyrics(t);
+ crabs.draw(showLyrics&&burst,t,reduced.matches);
  if(!audio.paused)animFrame=requestAnimationFrame(tick);
 }
 function playback(){

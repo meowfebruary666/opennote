@@ -1,6 +1,10 @@
+import {crabLine} from './crabs.js';
+
 // Confirmed starts in seconds on the LRCLIB recording. Check the actual Apple
 // asset as well as the store id because Apple can replace a preview in place.
 const previews={
+ 1770405721:[12787091,60,'10422698656032913338'],
+ 1763254026:[11837497,60,'8466669290829359663'],
  // Bloodhail's edit list also fits 301s. The vocals match the 45s cut.
  913726110:[450247,45,'5139944840910240395'],
  1669073758:[27195181,7,'11031544390201759487'],
@@ -26,6 +30,17 @@ export {wordTimes} from './word-cues.js';
 // The call and response are sung at different times on this clip, but
 // the provider prints them together. Split the backing part at its entrance.
 export function separateVocals(lines,id){
+ // The album and single use the same cut. Both sources time only the line.
+ if(id===12787091||id===11837497){
+   const line=lines.find(l=>Math.abs(l.time-79)<.25&&crabLine(l.text));
+   const parts=line?.text.split(/\s+/);
+   if(parts?.length===5&&!line.words){
+     const times=[79.03,79.64,80.17,80.87,81.08,81.98];
+     line.time=times[0];
+     line.end=times.at(-1);
+     line.words=parts.map((value,i)=>({value,at:times[i],end:times[i+1]}));
+   }
+ }
  // Vocal ranges measured on the verified Bloodhail preview. Keep
  // other editions and provider revisions on their own timestamps.
  if(id===450247&&[51.19,54.67,63.13,67.43].every((t,i)=>lines[i]?.time===t)){

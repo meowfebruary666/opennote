@@ -540,3 +540,6 @@ body.viewingArtist{overflow:hidden}
  .artistList,.artistTabs{max-width:min(55vw,680px)}
 }
 @media(max-height:520px){.artistHeading{min-height:100px;padding:15px 0 6px}.artistHeading h1{font-size:36px}}
+
+.crabBurst{position:absolute;pointer-events:none;user-select:none;z-index:1}
+.crabBurst span{position:absolute;line-height:1;font-family:"Apple Color Emoji","Noto Color Emoji",sans-serif;transform:translateX(-50%);text-shadow:0 3px 6px #0004}
