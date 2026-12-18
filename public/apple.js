@@ -1,11 +1,14 @@
 const key=text=>text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').trim();
 const validId=id=>Number.isSafeInteger(id)&&id>0&&id<1e12;
 
-function query(value){
+const defaultStores=['hu','us','gb'];
+const regionCode=value=>typeof value==='string'&&/^[a-z]{2}$/.test(value);
+
+function query(value,region){
  const term=value.trim().normalize('NFC');
  if(!/^(?:https?:\/\/|music\.apple\.com\/)/i.test(term)){
    if(!term||term.length>170)throw Error('check your song title or artist name.');
-   return {kind:'search',term,stores:['hu','us']};
+   return {kind:'search',term,stores:regionCode(region)?[region]:defaultStores};
  }
  const url=new URL(term.includes('://')?term:'https://'+term);
  const m=url.pathname.match(/^\/(?:([a-z]{2})\/)?(album|song|artist)\/(?:[^/]+\/)?([1-9]\d{0,11})\/?$/);
@@ -13,7 +16,7 @@ function query(value){
  const track=m[2]==='album'&&url.searchParams.has('i');
  const id=track?url.searchParams.get('i'):m[3];
  if(!/^[1-9]\d{0,11}$/.test(id))throw Error('check your apple music link.');
- return {kind:track?'song':m[2],id:Number(id),stores:m[1]==='hu'?['hu','us']:['us','hu']};
+ return {kind:track?'song':m[2],id:Number(id),stores:[...new Set([m[1]||'us',...defaultStores])]};
 }
 
 function normalize(item,country){
@@ -23,7 +26,7 @@ function normalize(item,country){
     !/^https:\/\/is[1-5]-ssl\.mzstatic\.com\/image\/thumb\//.test(thumb)||
     !/^https:\/\/audio-ssl\.itunes\.apple\.com\/itunes-assets\/.+\.m4a$/.test(src)||
     ![item.trackName,item.artistName,item.collectionName].every(v=>typeof v==='string'&&v.length&&v.length<=512))return null;
- return {id:'apple-'+appleId,appleId,albumId,thumb,src,preview:true,bpm:84,lines:[],
+ return {id:'apple-'+appleId,appleId,albumId,country,artistId:validId(item.artistId)?item.artistId:null,thumb,src,preview:true,bpm:84,lines:[],
    title:item.trackName.toLowerCase(),artist:item.artistName.toLowerCase(),album:item.collectionName.toLowerCase(),
    cover:thumb.replace('/100x100bb.','/1200x1200bb.'),genre:item.primaryGenreName||'',
    duration:30,fullDuration:Math.round((item.trackTimeMillis||0)/1000),
@@ -33,13 +36,13 @@ function normalize(item,country){
 // Validate cached previews just like new catalog results.
 export function cachedPreview(track){
  if(!track)return null;
- const country=track.store?.startsWith('https://music.apple.com/hu/')?'hu':'us';
- return normalize({kind:'song',trackId:track.appleId,collectionId:track.albumId,trackName:track.title,
+ const country=regionCode(track.country)?track.country:track.store?.match(/^https:\/\/music\.apple\.com\/([a-z]{2})\//)?.[1]||'us';
+ return normalize({kind:'song',trackId:track.appleId,artistId:track.artistId,collectionId:track.albumId,trackName:track.title,
    artistName:track.artist,collectionName:track.album,previewUrl:track.src,artworkUrl100:track.thumb,
    trackTimeMillis:track.fullDuration*1000,primaryGenreName:track.genre},country);
 }
 
-async function fromStore({kind,id,term},country,request){
+async function fromStore({kind,id,term,stores},country,request){
  const params=kind==='search'?{term}:{id};
  if(kind!=='song')Object.assign(params,{entity:'song',limit:200});
  const path=(kind==='search'?'search?':'lookup?')+new URLSearchParams({...params,country});
@@ -51,7 +54,7 @@ async function fromStore({kind,id,term},country,request){
  for(const item of data.results.slice(0,201)){
    const track=normalize(item,country);
    if(!track||kind==='song'&&track.appleId!==id||kind==='album'&&track.albumId!==id)continue;
-   if(kind==='search'&&country==='hu'&&key(track.artist)===artist&&validId(item.artistId)){
+   if(kind==='search'&&country===stores[0]&&key(track.artist)===artist&&validId(item.artistId)){
      artistId??=item.artistId;
    }
    songs.push(track);
@@ -64,20 +67,46 @@ async function fromStore({kind,id,term},country,request){
  return songs;
 }
 
-export async function appleCatalog(value,request){
- const q=query(value);
- if(q.kind!=='search'){
-   const [first,second]=q.stores;
-   const songs=await fromStore(q,first,request).catch(()=>[]);
-   return songs.length?songs:fromStore(q,second,request);
- }
- const replies=await Promise.allSettled(q.stores.map(country=>fromStore(q,country,request)));
+async function acrossStores(stores,lookup){
+ const replies=await Promise.allSettled(stores.map(lookup));
  if(replies.every(r=>r.status==='rejected'))throw replies[0].reason;
- const tracks=new Map();
- for(const reply of replies){
-   for(const track of reply.value||[]){
-     if(!tracks.has(track.appleId))tracks.set(track.appleId,track);
+ return replies.flatMap(r=>r.value||[]);
+}
+
+export async function appleArtists(value,request,region){
+ const {term,stores}=query(value,region);
+ if(!term)throw Error('enter an artist name.');
+ const artists=new Map();
+ const rows=await acrossStores(stores,async country=>{
+   const params=new URLSearchParams({term,entity:'musicArtist',limit:25,country});
+   const data=await request('search?'+params);
+   if(!Array.isArray(data?.results))throw Error('apple music is unavailable.');
+   return data.results.slice(0,25).map(item=>({artistId:item?.artistId,name:item?.artistName,country}));
+ });
+ for(const {artistId,name,country} of rows){
+   if(!validId(artistId)||typeof name!=='string'||!name.trim()||name.length>512||artists.has(artistId))continue;
+   artists.set(artistId,{artistId,name:name.toLowerCase(),country});
+ }
+ return [...artists.values()].sort((a,b)=>Number(key(b.name)===key(term))-Number(key(a.name)===key(term)));
+}
+
+export async function appleCatalog(value,request,region){
+ const q=query(value,region);
+ if(q.kind!=='search'){
+   let failure;
+   for(const country of q.stores){
+     try{
+       const songs=await fromStore(q,country,request);
+       if(songs.length)return songs;
+     }catch(error){failure=error}
    }
+   if(failure)throw failure;
+   return [];
+ }
+ const tracks=new Map();
+ const songs=await acrossStores(q.stores,country=>fromStore(q,country,request));
+ for(const song of songs){
+   if(!tracks.has(song.appleId))tracks.set(song.appleId,song);
  }
  const match=key(q.term);
  const rank=t=>key(t.artist)===match?0:key(t.title)===match?1:2;

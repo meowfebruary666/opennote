@@ -457,3 +457,12 @@ body:has(#welcome)>:is(header,main,footer){display:none}
 #session .addFriend{font:600 15px dm,sans-serif;color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 .addFriend svg{width:18px;height:18px}
 .credit.choosingStart :is(#syncStatus,#use,#wordsButton){display:none}
+
+#musicSearch,.artistResult{display:flex;align-items:center;gap:14px;color:var(--dim);font-size:15px}
+#musicSearch{margin:-12px 0 12px}
+#musicSearch button{min-height:44px}
+#musicSearch button[aria-pressed=true]{color:white;font-weight:700}
+#musicSearch select{margin-left:auto;width:auto;max-width:48%;padding:9px 10px;font-size:14px;text-overflow:ellipsis}
+.artistResult{width:100%;text-align:left;justify-content:space-between;padding:15px 4px;border-bottom:1px solid var(--line)}
+.artistResult strong{font:700 19px var(--round);color:white;overflow-wrap:anywhere;min-width:0}
+.artistResult span{flex:none}

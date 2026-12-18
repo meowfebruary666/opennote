@@ -26,7 +26,7 @@ policy = ("default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worke
           "media-src blob: https://audio-ssl.itunes.apple.com; connect-src 'self' https://lrclib.net https://audio-ssl.itunes.apple.com; "
           "base-uri 'none'; form-action 'none'; frame-src 'none'")
 # Set an empty origin for invite-only builds, or supply a self-hosted server.
-friends = os.environ.get('OPENNOTE_FRIENDS_ORIGIN', 'https://opennote-friends.outgoingguild6.chatgpt.site').rstrip('/')
+friends = os.environ.get('OPENNOTE_FRIENDS_ORIGIN','').rstrip('/')
 meta = ''
 if friends:
     if not re.fullmatch(r'https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?', friends):

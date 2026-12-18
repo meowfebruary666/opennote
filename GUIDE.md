@@ -20,7 +20,7 @@ sharing is optional. turning it off removes the shared note. an encrypted device
 
 earlier invite codes are signed, one-time copies. add friends again by username to receive future changes. invite copies can be read by anyone holding the code and expire for import after seven days.
 
-mobile builds use the opennote friends service by default. set `OPENNOTE_FRIENDS_ORIGIN` to the https origin of your own server.py deployment, or set it to an empty string to disable live sharing.
+published mobile builds connect to the opennote friends service. when building from source, set `OPENNOTE_FRIENDS_ORIGIN` to the https origin of your own server.py deployment, or leave it unset for invite-only sharing.
 
 `friends-server/` contains the deployed worker and schema. run `npm test` with node 24 in that directory. for a separate deployment, bind a d1 database as `DB` and apply the included migrations before serving the worker.
 
@@ -107,7 +107,7 @@ the lyrics menu’s original lyrics switch shows the provider’s text without t
 
 add up to 120 characters, a song or both. search by title, artist or album, or paste an apple music link. tap the artwork to pause or resume, swipe sideways to change tracks and swipe down to close. on a keyboard, use space, arrow keys and escape.
 
-catalog playback uses short previews from apple’s us store. the local server accepts an optional `APPLE_MUSIC_DEVELOPER_TOKEN` and falls back to public itunes search. keep the token on the server. personal playlists and subscription playback are unavailable.
+catalog playback uses short apple previews. mobile searches hungary, the us and the uk together by default. choose a region in note to focus the search, or switch to artists and select an artist to browse songs. the player’s lyrics menu can open the album or other tracks by the artist in the app. the local server accepts an optional `APPLE_MUSIC_DEVELOPER_TOKEN` and falls back to public itunes search. keep the token on the server. personal playlists and subscription playback are unavailable.
 
 opennote checks lrclib and then tries the public song page on genius. availability depends on the recording and the provider. checked previews use their recording and exact audio asset. for other apple previews with timed lyrics, the player checks the clip’s aac edit list for a unique whole-second cut within the track. the frame offset repeats every 256 seconds at 44.1 khz. if there are multiple possible cuts, the file format differs or timestamps are missing, the player tries to match an on-device english transcription to the provider’s lyrics. word timing uses the selected recording first. missing cues can come from matching words at nearby timestamps on another edition. if a timed line still has no word cues, opennote estimates word boundaries from changes in the audio on the device. these estimates can drift with drums, long notes or overlapping vocals. the lyrics menu indicates when estimates are used. silence, cut-off phrases and uncertain matches can fall back to whole lines. reduced motion keeps the word highlighting without the animated sweep.
 

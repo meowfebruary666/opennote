@@ -170,13 +170,14 @@ def user(db, req):
         return row
     return db.execute('SELECT p.* FROM profiles p JOIN sessions s ON p.id=s.uid WHERE s.token=? AND s.expires>?',(token(req),time.time())).fetchone()
 
-def apple_note(song_id, start, previous=None):
+def apple_note(song_id, start, previous=None, country=None):
     if song_id is None:
         return None
     if previous and json.loads(previous)['appleId'] == song_id:
         return json.dumps({**json.loads(previous),"noteStart":start})
     # Resolve media URLs from a catalog ID on the server.
-    return json.dumps({**lookup(song_id),"noteStart":start}, separators=(',', ':'))
+    track = lookup(song_id, country) if country else lookup(song_id)
+    return json.dumps({**track,"noteStart":start}, separators=(',', ':'))
 
 
 def note_text(value):
@@ -354,6 +355,7 @@ def register_device(req: Request, data: Username):
 
 
 class SharedNote(BaseModel):
+    country: str | None = Field(default=None, pattern=r"^[a-z]{2}$")
     model_config = ConfigDict(extra='forbid', strict=True)
     sharing: bool
     noteText: str = Field(default='', max_length=120)
@@ -366,7 +368,7 @@ class SharedNote(BaseModel):
 def share_note(req: Request, data: SharedNote):
     with closing(connect()) as db, db:
         row = user(db, req)
-        song = apple_note(data.appleId,data.noteStart,row['apple']) if data.sharing else None
+        song = apple_note(data.appleId,data.noteStart,row['apple'],data.country) if data.sharing else None
         text = note_text(data.noteText) if data.sharing else ''
         db.execute('''UPDATE profiles SET apple=?,note_text=?,display=?,sharing=?
                       WHERE id=(SELECT uid FROM mobile_keys WHERE token=?)''',

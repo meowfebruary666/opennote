@@ -1,5 +1,6 @@
 const origins=new Set(['null','https://appassets.androidplatform.net']);
 const headers={
+ 'x-robots-tag':'noindex, nofollow, noarchive, nosnippet',
  'cache-control':'private, no-store','vary':'Origin','x-content-type-options':'nosniff',
  'content-security-policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
  'referrer-policy':'no-referrer'
@@ -69,6 +70,7 @@ async function handle(req,db,route){
       CASE WHEN f.accepted=1 THEN u.display ELSE '' END AS display,
       CASE WHEN f.accepted=1 THEN u.note ELSE '' END AS noteText,
       CASE WHEN f.accepted=1 THEN u.song END AS appleId,
+      CASE WHEN f.accepted=1 THEN u.country END AS country,
       CASE WHEN f.accepted=1 THEN u.start ELSE 0 END AS noteStart,
       CASE WHEN f.accepted=1 THEN 'friend' WHEN f.sender=? THEN 'sent' ELSE 'received' END AS status
       FROM friends f JOIN users u ON u.id=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END
@@ -76,15 +78,16 @@ async function handle(req,db,route){
    return rows.results;
  }
  if(route==='share'){
-   const {sharing,noteText='',display='',appleId=null,noteStart=0}=data;
+   const {sharing,noteText='',display='',appleId=null,country=null,noteStart=0}=data;
    requireValue(typeof sharing==='boolean'&&typeof noteText==='string'&&noteText.length<=120&&
      !/[\x00-\x09\x0b-\x1f\x7f]/.test(noteText)&&typeof display==='string'&&display.length<=24&&
      /^[\p{L}\p{N} .’'_-]*$/u.test(display));
+   requireValue(country===null||typeof country==='string'&&/^[a-z]{2}$/.test(country));
    requireValue((appleId===null||Number.isSafeInteger(appleId)&&appleId>0&&appleId<1e12)&&
      Number.isFinite(noteStart)&&noteStart>=0&&noteStart<30);
    if(sharing)await limit(db,'edit:'+id,60,60);
-   await db.prepare('UPDATE users SET display=?,note=?,song=?,start=? WHERE id=?')
-     .bind(sharing?display:'',sharing?noteText:'',sharing?appleId:null,sharing&&appleId?noteStart:0,id).run();
+   await db.prepare('UPDATE users SET display=?,note=?,song=?,country=?,start=? WHERE id=?')
+     .bind(sharing?display:'',sharing?noteText:'',sharing?appleId:null,sharing&&appleId?country:null,sharing&&appleId?noteStart:0,id).run();
    return {ok:true};
  }
  const {name,action}=data;
@@ -110,15 +113,14 @@ async function handle(req,db,route){
 
 export default {async fetch(req,env){
  const path=new URL(req.url).pathname;
- if(path==='/'&&req.method==='GET'){
-   return new Response('opennote friends\n\nopen opennote, choose add friend and enable username requests. only accepted friends can see notes you choose to share.\n',
-     {headers:{...headers,'content-type':'text/plain; charset=utf-8'}});
- }
  const route=path.match(/^\/music\/mobile\/(register|notes|share|friends|delete)$/)?.[1];
- if(!route)return new Response('not found',{status:404,headers});
  const origin=req.headers.get('origin');
- if(origin&&!origins.has(origin))return new Response(null,{status:403,headers});
  const method=route==='notes'?'GET':'POST';
+ const preflight=req.method==='OPTIONS'&&req.headers.get('access-control-request-method')===method;
+ const authorizedRequest=req.method===method&&/^Bearer [0-9a-f]{64}$/.test(req.headers.get('authorization')||'');
+ if(!route||!origins.has(origin)||(!preflight&&!authorizedRequest)){
+   return new Response(null,{status:404,headers});
+ }
  const cors={...headers,...(origin?{'access-control-allow-origin':origin}:{})};
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:{...cors,
    'access-control-allow-methods':method,'access-control-allow-headers':'authorization,content-type','access-control-max-age':'600'}});

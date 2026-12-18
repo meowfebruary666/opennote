@@ -1,5 +1,5 @@
 import {accountRequest} from './accounts.js';
-import {appleCatalog} from '../public/apple.js';
+import {appleArtists,appleCatalog} from '../public/apple.js';
 
 async function searchApple(path){
  const ios=window.webkit?.messageHandlers?.apple;
@@ -54,8 +54,9 @@ window.opennoteMobile=async(path,data)=>{
    return {portrait:/^https:\/\/is[1-5]-ssl\.mzstatic\.com\/image\/thumb\/[a-zA-Z0-9._%/~+-]+$/.test(url)?url:null};
  }
  if(path==='lyrics')return {lyrics:await lyrics(data)};
+ if(path==='artists')return appleArtists(data.term,searchApple,data.region);
  if(path==='catalog'){
-   try{return await appleCatalog(data.term,searchApple)}
+   try{return await appleCatalog(data.term,searchApple,data.region)}
    catch(error){throw Error(error.message?.startsWith('use an apple')?error.message:'check your connection or try another search.')}
  }
  return accountRequest(path,data);

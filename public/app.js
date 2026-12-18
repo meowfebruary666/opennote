@@ -1,3 +1,4 @@
+import {musicSearch,artistRows} from './music-search.js';
 import {cachedPreview} from './apple.js';
 import {mobileFriends,username} from './friends.js';
 import {activeLine,lyricText,originalLyrics,clipStart,setupPicker} from './player.js';
@@ -80,7 +81,7 @@ function showPage(page){
  if(page!=='profile')$('#settings').replaceChildren();
  if(page==='home'){home();refreshNotes()}
  if(page==='profile'){profile();refreshNotes()}
- if(page==='music'){$('#query').value='';music()}
+ if(page==='music'){filters?.mode(false);$('#query').value='';music()}
  window.scrollTo(0,0);
 }
 all('[data-page]').forEach(el=>el.onclick=()=>showPage(el.dataset.page));
@@ -131,14 +132,16 @@ setInterval(()=>{if(!document.hidden&&(!standalone||me.friendsName))refreshNotes
 window.addEventListener('focus',refreshNotes);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshNotes()});
 const sharedSongs=new Map();
-async function sharedSong(id){
- const cached=sharedSongs.get(id);
+async function sharedSong(id,region){
+ const country=/^[a-z]{2}$/.test(region)?region:'us';
+ const key=country+':'+id;
+ const cached=sharedSongs.get(key);
  if(cached&&cached.until>Date.now())return cached.result;
  const entry={until:Date.now()+3600000};
- entry.result=request('catalog',{term:'https://music.apple.com/us/song/'+id})
+ entry.result=request('catalog',{term:'https://music.apple.com/'+country+'/song/'+id})
    .then(rows=>rows.find(t=>t.appleId===id)).catch(()=>null);
  if(sharedSongs.size>=100)sharedSongs.delete(sharedSongs.keys().next().value);
- sharedSongs.set(id,entry);
+ sharedSongs.set(key,entry);
  const track=await entry.result;
  if(!track)entry.until=Date.now()+30000;
  return track;
@@ -245,7 +248,7 @@ function renderNotes(){
       const summary=document.createElement('span');
       summary.textContent=' · play shared song';
       card.querySelector('.copy').append(summary);
-      sharedSong(sharedId).then(found=>{
+      sharedSong(sharedId,people[i].country).then(found=>{
         if(!found||!card.isConnected)return;
         summary.innerHTML=' · <span class="title"></span> – <span class="artist"></span>';
         summary.querySelector('.title').textContent=found.title;
@@ -253,7 +256,7 @@ function renderNotes(){
       });
     }
     card.onclick=async()=>{
-      const found=await sharedSong(sharedId);
+      const found=await sharedSong(sharedId,people[i].country);
       if(!card.isConnected)return;
       if(found)play({...found,noteStart:people[i].noteStart});
       else toast('song unavailable. try again later.');
@@ -319,22 +322,35 @@ function editText(){
  if($('#removeTrack'))$('#removeTrack').onclick=()=>commit(box.value,true);
 }
 $('#writeText').onclick=$('#textPreview').onclick=editText;
+const filters=standalone?musicSearch(()=>{
+ music();
+ if($('#query').value.trim())$('#catalog').click();
+ else $('#query').focus();
+}):null;
 function music(found=null){
  textPreview();
  searchVersion++;
  $('#catalog').disabled=false;
  $('#catalog').hidden=!$('#query').value.trim();
- $('#catalog').textContent=/^(https:\/\/)?music\.apple\.com\//i.test($('#query').value.trim())?'open apple music link':'search apple music';
+ $('#catalog').textContent=/^(https:\/\/)?music\.apple\.com\//i.test($('#query').value.trim())?'open apple music link':filters?.artists?'search artists':'search apple music';
  $('#searchStatus').hidden=true;
  const value=$('#query').value.toLowerCase().trim(), area=$('#results');
  area.querySelectorAll("img").forEach(img=>assignImage(img,null));area.replaceChildren();
+ if(!found&&filters?.artists){
+   $('#genres')?.replaceChildren();
+   area.textContent='enter an artist name to see their songs.';
+   return;
+ }
  const saved=me.apple&&!previews.some(t=>sameTrack(t,me.apple))?[me.apple]:[];
  const available=found||[...locals,...saved,...previews].filter(t=>
    value.split(/\s+/).every(word=>(t.title+' '+t.artist+' '+(t.album||'')).toLowerCase().includes(word)));
  const matches=suggestions(me,available,genre=>{
    $('#query').value=genre;music();$('#catalog').click();
  });
- for(const t of matches){
+ let shown=0;
+ function appendPage(){
+ const end=found?Math.min(shown+40,matches.length):matches.length;
+ for(const t of matches.slice(shown,end)){
   const row=document.createElement('div');row.className='row';
   const selected=sameTrack(note(),t);
   row.innerHTML='<button class="songInfo"><span class="art">'+icon('play')+'</span><span><strong>'+escapeHtml(t.title)+'</strong><small>'+escapeHtml(t.artist)+'</small></span></button><span class="length">'+duration(Math.round(t.duration))+'</span><button class="icon use '+(selected?'active':'')+'" aria-label="'+(selected?'edit note start':'choose note start')+'">'+icon(selected?'check':'plus')+'</button>'+(t.file?'<button class="edit text" aria-label="edit cover and font">edit</button><button class="icon remove" aria-label="remove local song">'+icon('trash')+'</button>':'');
@@ -356,14 +372,23 @@ function music(found=null){
   if(t.file)row.querySelector('.remove').onclick=()=>removeSong(t);
   area.append(row);thumbnail(row.querySelector('.art'),t);
  }
+ shown=end;
+ if(shown<matches.length){
+   const more=document.createElement('button');
+   more.className='pill';more.textContent='show more songs';
+   more.onclick=()=>{more.remove();appendPage()};
+   area.append(more);
+ }
+ }
+ appendPage();
  if(!area.children.length)area.textContent=found?'no previews found. try another song or artist.':'press search to find songs on apple music.';
 }
 $('#query').oninput=()=>music();
 $('#query').onkeydown=e=>{
  if(e.key==='Enter'&&!e.isComposing&&!$('#catalog').hidden)$('#catalog').click();
 };
-$('#catalog').onclick=async()=>{
- const term=$('#query').value.trim();
+$('#catalog').onclick=()=>searchMusic($('#query').value.trim());
+async function searchMusic(term){
  if(!term)return;
  const version=++searchVersion;
  $('#query').blur();
@@ -371,11 +396,27 @@ $('#catalog').onclick=async()=>{
  const status=$('#searchStatus');
  status.hidden=false;status.textContent='searching apple music…';
  try{
-  const songs=await request('catalog',{term});
+  const region=filters?.select.value;
+  if(filters?.artists&&!/^(https?:\/\/|music\.apple\.com\/)/i.test(term)){
+    const artists=await request('artists',{term,region});
+    if(version!==searchVersion)return;
+    $('#catalog').disabled=false;
+    status.hidden=true;
+    artistRows($('#results'),artists,artist=>{
+      filters.mode(false);
+      $('#query').value=artist.name;
+      music();
+      searchMusic('https://music.apple.com/'+artist.country+'/artist/'+artist.artistId);
+      window.scrollTo(0,0);
+    });
+    return;
+  }
+  const songs=await request('catalog',standalone?{term,region}:{term});
   if(version===searchVersion){
+    filters?.mode(false);
     music(songs);
     if(songs.length){
-      status.hidden=false;status.textContent='tap a song to preview or + to set your note.';
+      status.hidden=false;status.textContent=songs.length+(songs.length===1?' song':' songs')+' · tap to preview or + to set your note.';
     }
   }
  }catch(e){
@@ -778,10 +819,21 @@ function lyricSheet(){
   action('find lyrics',()=>{loadLyrics(track,playId);lyricSheet()});
  }
  function link(label,url){
-   const el=document.createElement('a');el.target=standalone?'_self':'_blank';el.rel='noopener noreferrer';
+   if(standalone)return;
+   const el=document.createElement('a');el.target='_blank';el.rel='noopener noreferrer';
    el.href=url;el.textContent=label;$('#lyricActions').append(el);
  }
- if(track.preview)link('apple music ↗',track.store);
+ if(standalone&&track.preview){
+   const browse=(label,kind,id)=>{
+     dialog.close();showPage('music');
+     filters.mode(false);
+     $('#query').value=label;
+     music();
+     searchMusic(id?'https://music.apple.com/'+(track.country||'us')+'/'+kind+'/'+id:label);
+   };
+   action('more by artist',()=>browse(track.artist,'artist',track.artistId));
+   if(track.albumId)action('view album',()=>browse(track.album,'album',track.albumId));
+ }else if(track.preview)link('apple music ↗',track.store);
  if(caption?.url)link(caption.source+' ↗',caption.url);
  if(!rows.length&&!caption?.instrumental&&!listening&&lyricState!=='finding lyrics…'){
    const {artist,title}=songInfo(track);

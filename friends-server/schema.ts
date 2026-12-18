@@ -6,6 +6,7 @@ export const users=sqliteTable('users',{
  display:text('display').notNull().default(''),
  note:text('note').notNull().default(''),
  song:integer('song'),
+ country:text('country'),
  start:integer('start').notNull().default(0)
 });
 export const friends=sqliteTable('friends',{

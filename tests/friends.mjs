@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {editContacts,inspectInvite,makeInvite} from '../packaging/friends.js';
 
-const sender={name:'violet',noteText:'a song',apple:{appleId:123,title:'semmi',artist:'krúbi',noteStart:4.5,src:'private'},photo:'private'};
+const sender={name:'violet',noteText:'a song',apple:{appleId:123,title:'semmi',artist:'krúbi',country:'hu',noteStart:4.5,src:'private'},photo:'private'};
 const recipient={name:'sky'};
 const invite=await makeInvite(sender,false);
 const card=await inspectInvite(invite);
@@ -19,6 +19,7 @@ assert.equal((await editContacts(recipient,{action:'preview',invite:shared})).up
 await editContacts(recipient,{action:'accept',invite:shared});
 assert.equal(recipient.contacts.length,1);
 assert.equal(recipient.contacts[0].noteStart,4.5);
+assert.equal(recipient.contacts[0].country,'hu');
 assert.deepEqual(recipient.contacts[0].label,{title:'semmi',artist:'krúbi'});
 assert.equal(atob(shared.split('.')[1]).includes('private'),false);
 assert.equal(recipient.contacts[0].noteText,'a song');

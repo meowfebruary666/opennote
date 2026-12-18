@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {appleCatalog,cachedPreview} from '../public/apple.js';
+import {appleArtists,appleCatalog,cachedPreview} from '../public/apple.js';
 
 function song(trackId,artistName='Krúbi'){
  return {
@@ -26,7 +26,8 @@ async function search(path){
 for(const name of ['Kru\u0301bi','krubi']){
  paths.length=0;
  const tracks=await appleCatalog(name,search);
- assert.equal(paths.length,3);
+ assert.equal(paths.length,4);
+ assert.ok(paths.some(p=>p.endsWith("country=gb")));
  assert.equal(new URLSearchParams(paths[0].split('?')[1]).get('term'),name.normalize('NFC'));
  assert.deepEqual(tracks.map(t=>t.appleId),[1,2,5,4]);
  assert.equal(tracks[0].artist,'krúbi');
@@ -49,3 +50,22 @@ assert.equal(partial.length,1);
 await assert.rejects(appleCatalog('https://music.apple.com.invalid/hu/artist/123',search));
 await assert.rejects(appleCatalog('artist',async()=>{throw Error('offline')}),/offline/);
 console.log('hungarian artist search, duplicate filtering, links and fallback passed');
+const artists=await appleArtists('belga',async path=>{
+ const p=new URLSearchParams(path.split('?')[1]);
+ assert.equal(p.get('entity'),'musicArtist');
+ return {results:[{artistName:'other',artistId:11},{artistName:'Bëlga',artistId:12},{artistId:'13'}]};
+});
+assert.deepEqual(artists.map(row=>row.artistId),[12,11]);
+assert.equal(artists[0].country,'hu');
+const jp=await appleCatalog('https://music.apple.com/jp/artist/123',async path=>{
+ assert.match(path,/country=jp$/);
+ return {results:[song(33)]};
+});
+assert.equal(jp[0].country,'jp');
+assert.equal(cachedPreview(jp[0]).country,'jp');
+const region=await appleCatalog('title',async path=>{
+ if(!path.endsWith('country=de'))throw Error('wrong region');
+ return {results:[song(55)]};
+},'de');
+assert.equal(region[0].appleId,55);
+console.log('artist names, region selection and local preview cache passed');

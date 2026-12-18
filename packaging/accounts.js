@@ -177,7 +177,7 @@ export async function accountRequest(path,data){
      const previous=account.profile;
      const changed=profile.sharing!==previous.sharing||profile.display!==previous.display||
        profile.noteText!==previous.noteText||profile.apple?.appleId!==previous.apple?.appleId||
-       profile.apple?.noteStart!==previous.apple?.noteStart;
+       profile.apple?.country!==previous.apple?.country||profile.apple?.noteStart!==previous.apple?.noteStart;
      if(changed&&(profile.sharing||previous.sharing)){
        await publish(profile);
        if(active!==account||account.profile!==previous)throw Error('profile changed. try again.');

@@ -25,6 +25,6 @@ export async function social(identity,path,data){
 
 export function publish(profile){
  const {identity,display,sharing,apple,noteText}=profile;
- const note=sharing?{noteText,appleId:apple?.appleId,noteStart:apple?.noteStart||0}:{};
+ const note=sharing?{noteText,appleId:apple?.appleId,country:apple?.country,noteStart:apple?.noteStart||0}:{};
  return social(identity,'share',{display:sharing?display:'',sharing,...note});
 }

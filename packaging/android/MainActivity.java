@@ -118,12 +118,6 @@ public final class MainActivity extends Activity {
                 return resource(request.getUrl());
             }
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest request) {
-                Uri u=request.getUrl();
-                if ("https".equals(u.getScheme()) && ("music.apple.com".equals(u.getHost()) ||
-                    "genius.com".equals(u.getHost()) || "lrclib.net".equals(u.getHost()))) {
-                    try { startActivity(new Intent(Intent.ACTION_VIEW,u)); }
-                    catch (android.content.ActivityNotFoundException ignored) {}
-                }
                 return true;
             }
         });
