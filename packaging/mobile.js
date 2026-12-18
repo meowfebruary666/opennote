@@ -1,36 +1,12 @@
 import {accountRequest} from './accounts.js';
-function applePath(value) {
- const term=value.trim();
- if(!/^(?:https?:\/\/|music\.apple\.com\/)/i.test(term)){
-   if(term.length>170)throw Error('try a shorter song title or artist name.');
-   return 'search?'+new URLSearchParams({term,entity:'song',limit:'25'});
- }
- const url=new URL(term.includes('://')?term:'https://'+term);
- const m=url.pathname.match(/^\/(?:[a-z]{2}\/)?(album|song)\/(?:[^/]+\/)?([1-9]\d{0,11})\/?$/);
- if(url.origin!=='https://music.apple.com'||!m)throw Error('use an apple music song or album link.');
- const album=m[1]==='album'&&!url.searchParams.has('i');
- const id=m[1]==='album'?(url.searchParams.get('i')??m[2]):m[2];
- if(!/^[1-9]\d{0,11}$/.test(id))throw Error('check your apple music link.');
- return 'lookup?id='+id+(album?'&entity=song&limit=200':'');
-}
-async function catalog(term){
- const path=applePath(term);
+import {appleCatalog} from '../public/apple.js';
+
+async function searchApple(path){
  const ios=window.webkit?.messageHandlers?.apple;
- const data=ios?JSON.parse(await ios.postMessage(path)):await (await fetch('catalog/'+path)).json();
- const songs=[];
- for(const item of data.results){
-   const {trackId:appleId,collectionId:albumId,artworkUrl100:thumb,previewUrl:src}=item;
-   if(item.kind!=='song'||!Number.isSafeInteger(appleId)||!Number.isSafeInteger(albumId)||
-      !/^https:\/\/is[1-5]-ssl\.mzstatic\.com\/image\/thumb\//.test(thumb)||
-      !/^https:\/\/audio-ssl\.itunes\.apple\.com\/itunes-assets\/.+\.m4a$/.test(src)||
-      !item.trackName||!item.artistName||!item.collectionName)continue;
-   songs.push({id:'apple-'+appleId,appleId,albumId,thumb,src,preview:true,bpm:84,lines:[],
-    title:item.trackName.toLowerCase(),artist:item.artistName.toLowerCase(),album:item.collectionName.toLowerCase(),
-    cover:thumb.replace('/100x100bb.','/1200x1200bb.'),genre:item.primaryGenreName||'',
-    duration:30,fullDuration:Math.round((item.trackTimeMillis||0)/1000),
-    store:'https://music.apple.com/us/album/'+albumId+'?i='+appleId});
- }
- return songs;
+ if(ios)return JSON.parse(await ios.postMessage(path));
+ const response=await fetch('catalog/'+path);
+ if(!response.ok)throw Error('apple music is unavailable.');
+ return response.json();
 }
 async function lyrics(q){
  const path=q.recording?'get/'+q.recording:'search?'+new URLSearchParams({artist_name:q.artist,track_name:q.title});
@@ -79,7 +55,7 @@ window.opennoteMobile=async(path,data)=>{
  }
  if(path==='lyrics')return {lyrics:await lyrics(data)};
  if(path==='catalog'){
-   try{return await catalog(data.term)}
+   try{return await appleCatalog(data.term,searchApple)}
    catch(error){throw Error(error.message?.startsWith('use an apple')?error.message:'check your connection or try another search.')}
  }
  return accountRequest(path,data);

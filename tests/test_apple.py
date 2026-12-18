@@ -7,6 +7,7 @@ import secrets
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -41,9 +42,41 @@ class AppleTests(unittest.TestCase):
             result = catalog(Search(term='artist'))
             self.assertEqual(result[0]['appleId'],888)
             self.assertEqual(result[0]['albumId'],123)
-            self.assertTrue(read.call_args.args[0].startswith('https://api.music.apple.com/v1/catalog/us/search?'))
-            self.assertEqual(read.call_args.kwargs['token'],'mock')
+            self.assertCountEqual([call.args[0].split('?')[0] for call in read.call_args_list],
+                                  [f'https://api.music.apple.com/v1/catalog/{store}/search' for store in ('hu','us')])
+            self.assertTrue(all(call.kwargs['token']=='mock' for call in read.call_args_list))
             self.assertNotIn('mock',str(result))
+
+    @patch.dict(os.environ, APPLE_MUSIC_DEVELOPER_TOKEN='')
+    def test_hungarian_artist(self):
+        song = dict(self.item, artistName='Bëlga', artistId=91)
+        def apple(url):
+            params = parse_qs(urlsplit(url).query)
+            if params['country'] == ['us']:
+                return json.dumps({'results':[song, dict(self.item,trackId=10)]})
+            if 'id' in params:
+                self.assertEqual(params['id'], ['91'])
+                return json.dumps({'results':[song, dict(song,trackId=99)]})
+            self.assertEqual(params['term'], ['belga'])
+            self.assertEqual(params['limit'], ['200'])
+            return json.dumps({'results':[song]})
+        with patch('catalog.read',side_effect=apple):
+            songs = catalog(Search(term='belga'))
+            self.assertEqual([s['appleId'] for s in songs], [888,99,10])
+            self.assertIn('/hu/album/', songs[0]['store'])
+            self.assertIn('/us/album/', songs[-1]['store'])
+            self.assertEqual(catalog(Search(term='https://music.apple.com/hu/artist/belga/91')), songs[:2])
+
+    @patch.dict(os.environ, APPLE_MUSIC_DEVELOPER_TOKEN='')
+    def test_hungarian_note_and_partial_search(self):
+        def apple(url):
+            if 'country=us' in url:
+                raise HTTPException(502,'offline')
+            return json.dumps({'results':[self.item]})
+        with patch('catalog.read',side_effect=apple):
+            saved = catalog(Search(term='https://music.apple.com/us/song/888'))
+            self.assertIn('/hu/album/', saved[0]['store'])
+            self.assertEqual(catalog(Search(term='artist')), saved)
 
     @patch.dict(os.environ, APPLE_MUSIC_DEVELOPER_TOKEN='')
     def test_accounts(self):

@@ -1,7 +1,6 @@
 import {icon} from './icons.js';
 
-// Start-only lyrics have no release marker. Bound long holds without
-// moving any later onset. Explicit releases always take priority.
+// Estimate a release only when the timing file omits it.
 export function vocalEnd(line,next){
  if(!line)return;
  const release=line.end??line.words?.at(-1)?.end;
@@ -26,7 +25,6 @@ export function activeLine(lines,time,length){
  return index;
 }
 
-// Only the displayed text changes. Keep the provider's timestamps intact.
 export function lyricText(text,original,track){
  if(original||!text)return text;
  if(track.appleId!==1442846038&&track.id!=='apple-1442846038')return text;

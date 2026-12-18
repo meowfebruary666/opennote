@@ -1,3 +1,4 @@
+import {username} from './friends.js';
 import {activeLine,lyricText,originalLyrics,clipStart,setupPicker} from './player.js';
 import {syncWords} from './sync.js';
 import {verificationForm} from './verification.js';
@@ -5,7 +6,7 @@ import {welcome,enter,firstVisit,genres,genreField,observe,clearStyle,styleEdito
 import {badges,marks,badgeEditor} from './badges.js';
 import {displayName,signupName,guestName} from './display.js';
 import {face,savedPhoto,photoPicker} from './photo.js';
-import {catalog,resolveNote} from './catalog.js?v=2';
+import {catalog,resolveNote} from './catalog.js?v=3';
 import {songInfo} from './lookup.js';
 import {recognize,hasTranscript} from './listen.js';
 import {audioCaption,alignPreview,fetchCaption,timedLines,lineAt,adjustTiming,importedCaption} from './captions.js';
@@ -44,7 +45,6 @@ async function request(path,data){
  if(!res.ok)throw Error(typeof result.detail==='string'?result.detail:'couldn’t save that. check your details.');
  if(path==='me')await resolveNote(result.me,previews);
  if(path==='auth'||path==='settings')await resolveNote(result,previews);
- if(path==='friends'||path==='notes')await Promise.all(result.map(friend=>resolveNote(friend,previews)));
  return result;
 }
 async function loadLibrary(){
@@ -54,7 +54,7 @@ async function loadLibrary(){
  if(key!==localKey())return;
  if(photo&&!me.photo)me.photo=photo;
  loadLettering(key);
- // Migrate earlier imports locally. Original audio never leaves the browser.
+ // Upgrade local library entries in place.
  let changed=false;
  for(const t of saved){
    if(!t.artVersion||(!t.lyricVersion&&!t.lines.length)){
@@ -126,22 +126,42 @@ function renderSession(){
  }
  $('#badge').hidden=!signed||!others.some(u=>u.status==='received');
 }
-let noteGeneration=0;
+let noteGeneration=0,refreshFailed=false,lastFeed;
+function showConnections(list){
+ const signature=JSON.stringify([localKey(),list]);
+ if(signature===lastFeed&&others.length===list.length&&!others.some(friend=>friend.unavailableId))return;
+ lastFeed=signature;
+ others=list;
+ renderNotes();renderFriends();
+ for(const friend of list){
+   if(!friend.apple?.appleId)continue;
+   resolveNote(friend,previews).then(()=>{
+     if(signed&&others===list)renderNotes();
+   });
+ }
+}
 async function refreshNotes(){
  if(!signed)return;
  const key=localKey();
  const generation=++noteGeneration;
- const [list,account]=await Promise.all([request('notes').catch(()=>null),request('me').catch(()=>null)]);
+ const notes=request('notes').catch(()=>null);
+ const accountRequest=request('me').catch(()=>null);
+ const list=await notes;
+ if(!signed||localKey()!==key||generation!==noteGeneration)return;
+ if(list){
+   refreshFailed=false;
+   showConnections(list);
+ }else if(!refreshFailed){
+   toast('couldn’t refresh friends. check your connection.');
+   refreshFailed=true;
+ }
+ const account=await accountRequest;
  if(!signed||localKey()!==key||generation!==noteGeneration)return;
  if(account&&account.me?.library!==me.library){location.reload();return}
  if(account?.me&&!dialog.open&&$('#profile').hidden&&
     (account.me.revision>me.revision||account.me.verifiedEmail!==me.verifiedEmail)){
    me={...account.me,photo:me.photo};
    home();textPreview();
- }
- if(!list){others=[];renderNotes();renderFriends();return}
- if(JSON.stringify(others)!==JSON.stringify(list)){
-   others=list;renderNotes();renderFriends();
  }
 }
 setInterval(()=>{if(!document.hidden)refreshNotes()},12000);
@@ -151,7 +171,7 @@ function renderNotes(){
  const people=[{...me,track:note()}];
  if(signed){
    for(const friend of others){
-     if(friend.status==='friend')people.push({...friend,track:friend.apple});
+     if(friend.status==='friend')people.push({...friend,track:friend.apple?.src?friend.apple:null});
    }
  }
  const area=$('.notes');area.replaceChildren();
@@ -176,9 +196,10 @@ function renderNotes(){
     area.append(actions);
     if(!track&&!noteText)return;
   }
-  const card=document.createElement(track?'button':'div');
+  const sharedId=i&&!track&&(people[i].unavailableId||people[i].apple?.appleId);
+  const card=document.createElement(track||sharedId?'button':'div');
   card.className='note';card.style.setProperty('--i',Math.min(i,6));
-  const song=track?'<span class="title">'+escapeHtml(track.title)+'</span> <span class="artist">– '+escapeHtml(track.artist)+'</span>':noteText?'':'<span class="artist">no note</span>';
+  const song=track?'<span class="title">'+escapeHtml(track.title)+'</span> <span class="artist">– '+escapeHtml(track.artist)+'</span>':noteText||sharedId?'':'<span class="artist">no note</span>';
   card.innerHTML='<span class="dash" aria-hidden="true">—</span><span class="face" aria-hidden="true"></span><span class="copy"><strong>'+escapeHtml(person)+'</strong>'+(song?'<span class="delimiter">; </span>'+song:'')+'</span>';
   face(card.querySelector('.face'),person,i?null:me.photo);
   marks(card.querySelector('strong'),people[i].badges);
@@ -193,6 +214,10 @@ function renderNotes(){
     card.querySelector('.copy').append(line);
   }
   if(!i)card.id='featured';
+  if(sharedId){
+    card.querySelector('.copy').append(' · shared song ↗');
+    card.onclick=()=>window.open('https://music.apple.com/us/song/'+sharedId,'_blank','noopener,noreferrer');
+  }
   if(track)card.onclick=()=>{
     if(track.preview)previewQueue=[track,...previews.filter(song=>!sameTrack(track,song))];
     play(track);
@@ -311,7 +336,7 @@ $('#catalog').onclick=async()=>{
   status.textContent=e.message;$('#catalog').disabled=false;
  }
 };
-// Save only the numeric selection for guests. Never trust media URLs from storage.
+// Resolve guest selections by catalog ID.
 async function restoreGuestNote(){
  const profile=me;
  try{
@@ -594,7 +619,7 @@ let cues=[];
 function syncLyrics(t){
  if(!displayLines.length){
    if(reduced.matches)return;
-   // Phase follows playback, so pausing and seeking also stop or move the type.
+   // Derive the animation phase from the playback position.
    const phase=t*current.bpm*Math.PI/120;
    for(const [i,{word}] of cues.entries()){
      const wave=Math.sin(phase-i*.84);
@@ -760,7 +785,6 @@ function tick(){
    const words=stamps?stamps.map(w=>lyricText(w.value,original,current)):phrase.split(/\s+/);
    const until=lines[n]?.end??lines[n+1]?.time??len;
    cues=[];
-   // Word cues use the same playback clock as the active line.
    box.classList.toggle('still',!stamps);
    const space=words.join('')!==phrase;
    words.forEach((value,i)=>{
@@ -889,8 +913,9 @@ function auth(){
  };
 }
 async function friendAction(name,action){
+ const key=localKey();
  const list=await request('friends',{name,action});
- ++noteGeneration;others=list;renderFriends();renderNotes();
+ if(signed&&key===localKey()){++noteGeneration;showConnections(list)}
 }
 function renderFriends(){
  const list=$('#connections');
@@ -972,14 +997,12 @@ function profile(){
  section.append(verification);
  const friends=document.createElement('section');
  friends.id='friends';
- friends.innerHTML='<h2>friends</h2><form class="invite"><input id="friend" placeholder="friend’s username" aria-label="friend’s username" autocapitalize="off" autocomplete="off" required maxlength="21"><button class="pill">add friend</button></form><div id="connections"></div>';
+ friends.innerHTML='<h2>friends</h2><p class="hint">turn on “share my note” above to show your updates to accepted friends.</p><form class="invite"><input id="friend" placeholder="friend’s username" aria-label="friend’s username" autocapitalize="off" autocomplete="off" required maxlength="21"><button class="pill">add friend</button></form><div id="connections"></div>';
  section.append(friends);
  renderFriends();
  $('.invite').onsubmit=async e=>{
    e.preventDefault();
-   const name=$('#friend').value.trim().toLowerCase().replace(/^@/,'');
-   if(!/^[a-z0-9_]{3,20}$/.test(name)){toast('enter a valid username');return}
-   try{await friendAction(name,'invite');$('#friend').value='';toast('request sent')}
+   try{await friendAction(username($('#friend').value),'invite');$('#friend').value='';toast('request sent')}
    catch(err){toast(err.message)}
  };
  const original={display:me.display,updates:me.updates,email:me.email,sharing:me.sharing};

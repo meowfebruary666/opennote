@@ -4,6 +4,8 @@ import shutil
 from model import prepare
 import subprocess
 import json
+import os
+import re
 native = Path("build/native")
 native.mkdir(parents=True, exist_ok=True)
 for path in ['packaging/ios/main.m','packaging/android/MainActivity.java']:
@@ -23,7 +25,15 @@ policy = ("default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worke
           "font-src 'self' file:; img-src 'self' file: data: blob: https://*.mzstatic.com; "
           "media-src blob: https://audio-ssl.itunes.apple.com; connect-src 'self' https://lrclib.net https://audio-ssl.itunes.apple.com; "
           "base-uri 'none'; form-action 'none'; frame-src 'none'")
-html=Path('public/index.html').read_text().replace('<head>',f'<head>\n<meta http-equiv="Content-Security-Policy" content="{policy}">')
+# Set OPENNOTE_FRIENDS_ORIGIN to the HTTPS origin running server.py.
+friends = os.environ.get('OPENNOTE_FRIENDS_ORIGIN', '').rstrip('/')
+meta = ''
+if friends:
+    if not re.fullmatch(r'https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?', friends):
+        raise ValueError('OPENNOTE_FRIENDS_ORIGIN must be an HTTPS origin without a path')
+    policy = policy.replace("connect-src 'self'", "connect-src 'self' " + friends)
+    meta = f'<meta name="friends-origin" content="{friends}">'
+html=Path('public/index.html').read_text().replace('<head>',f'<head>{meta}\n<meta http-equiv="Content-Security-Policy" content="{policy}">')
 html=html.replace('<link rel="manifest" href="app.webmanifest">','').replace('type="module" src="app.js"','defer src="app.js"')
 (root/'index.html').write_text(html)
 # Classic local scripts work on iOS file origins. Construct the metadata worker

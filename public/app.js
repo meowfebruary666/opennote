@@ -1,4 +1,4 @@
-import {mobileFriends} from './friends.js';
+import {mobileFriends,username} from './friends.js';
 import {activeLine,lyricText,originalLyrics,clipStart,setupPicker} from './player.js';
 import {syncWords} from './sync.js';
 import {welcome,enter,firstVisit,genres,genreField,observe,clearStyle,styleEditor,suggestions} from './taste.js';
@@ -42,7 +42,7 @@ async function loadLibrary(){
  if(key!==localKey())return;
  if(photo&&!me.photo)me.photo=photo;
  loadLettering(key);
- // Migrate earlier imports locally. Original audio never leaves the browser.
+ // Upgrade local library entries in place.
  let changed=false;
  for(const t of saved){
    if(!t.artVersion||(!t.lyricVersion&&!t.lines.length)){
@@ -102,24 +102,33 @@ function renderSession(){
  }
  $('#badge').hidden=!signed||!others.some(u=>u.status==='received');
 }
+let noteGeneration=0,refreshFailed=false;
 async function refreshNotes(){
  if(!signed)return;
- const key=localKey();
- const list=await request('notes').catch(()=>null);
- if(!signed||localKey()!==key||!list)return;
- if(standalone){
-   others=list.map(friend=>{
-     const song=previews.find(t=>t.appleId===friend.appleId);
-     return {...friend,apple:song?{...song,noteStart:friend.noteStart}:null};
-   });
-   renderNotes();renderFriends();return;
+ const key=localKey(),generation=++noteGeneration;
+ let list;
+ try{list=await request('notes')}
+ catch{
+   if(signed&&key===localKey()&&generation===noteGeneration){
+     if(!refreshFailed)toast('couldn’t refresh friends. check your connection.');
+     refreshFailed=true;
+   }
+   return;
  }
- if(JSON.stringify(others)!==JSON.stringify(list)){
-   others=list;renderNotes();renderFriends();
+ if(!signed||localKey()!==key||generation!==noteGeneration)return;
+ refreshFailed=false;
+ const next=list.map(friend=>{
+   if(!standalone||friend.live)return friend;
+   const song=previews.find(t=>t.appleId===friend.appleId);
+   return {...friend,apple:song?{...song,noteStart:friend.noteStart}:null};
+ });
+ if(JSON.stringify(others)!==JSON.stringify(next)){
+   others=next;renderNotes();renderFriends();
  }
 }
-setInterval(()=>{if(!standalone&&!document.hidden)refreshNotes()},20000);
+setInterval(()=>{if(!document.hidden&&(!standalone||me.friendsName))refreshNotes()},12000);
 window.addEventListener('focus',refreshNotes);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshNotes()});
 function renderNotes(){
  const people=[{...me,track:note()}];
  if(signed){
@@ -152,7 +161,7 @@ function renderNotes(){
   const sharedId=i&&standalone&&!track&&people[i].appleId;
   const card=document.createElement(track||sharedId?'button':'div');
   card.className='note';card.style.setProperty('--i',Math.min(i,6));
-  const song=track?'<span class="title">'+escapeHtml(track.title)+'</span> <span class="artist">– '+escapeHtml(track.artist)+'</span>':noteText?'':'<span class="artist">no note</span>';
+  const song=track?'<span class="title">'+escapeHtml(track.title)+'</span> <span class="artist">– '+escapeHtml(track.artist)+'</span>':noteText||sharedId?'':'<span class="artist">no note</span>';
   card.innerHTML='<span class="dash" aria-hidden="true">—</span><span class="face" aria-hidden="true"></span><span class="copy"><strong>'+escapeHtml(person)+'</strong>'+(song?'<span class="delimiter">; </span>'+song:'')+'</span>';
   face(card.querySelector('.face'),person,i?null:me.photo);
   marks(card.querySelector('strong'),people[i].badges);
@@ -177,6 +186,7 @@ function renderNotes(){
     if(track.preview)previewQueue=[track,...previews.filter(song=>!sameTrack(track,song))];
     play(track);
   };
+  if(i&&standalone&&!people[i].live)card.querySelector('.copy').append(' · saved invite');
   if(i)area.append(card);else area.prepend(card);
  });
  $('#badge').hidden=!signed||!others.some(u=>u.status==='received');
@@ -291,7 +301,7 @@ $('#catalog').onclick=async()=>{
   status.textContent=e.message;$('#catalog').disabled=false;
  }
 };
-// Save only the numeric selection for guests. Never trust media URLs from storage.
+// Resolve guest selections by catalog ID.
 async function restoreGuestNote(){
  const profile=me;
  try{
@@ -569,7 +579,7 @@ let cues=[];
 function syncLyrics(t){
  if(!displayLines.length){
    if(reduced.matches)return;
-   // Phase follows playback, so pausing and seeking also stop or move the type.
+   // Derive the animation phase from the playback position.
    const phase=t*current.bpm*Math.PI/120;
    for(const [i,{word}] of cues.entries()){
      const wave=Math.sin(phase-i*.84);
@@ -735,7 +745,6 @@ function tick(){
    const words=stamps?stamps.map(w=>lyricText(w.value,original,current)):phrase.split(/\s+/);
    const until=lines[n]?.end??lines[n+1]?.time??len;
    cues=[];
-   // Word cues use the same playback clock as the active line.
    box.classList.toggle('still',!stamps);
    const space=words.join('')!==phrase;
    words.forEach((value,i)=>{
@@ -837,7 +846,7 @@ const policies={
  privacy:'<h2>privacy policy</h2><p>effective december 14, 2026</p><h3>your account</h3><p>custom photos and font choices stay on this device.</p><p>opennote stores your username, optional display name, friend requests, friendships, salted password hash, selected avatar, catalog song, note text and preferences on this server. an essential session cookie expires after seven days. login attempts are counted by username and network address in three-minute windows. old counters are cleared on the next login attempt.</p><h3>email</h3><p>updates are off by default. an email address is stored only if you opt in. turning updates off and saving removes it. this preview has no outgoing mail service.</p><h3>music on your device</h3><p>imported songs, cover images and lyrics stay in this browser’s local storage and are never uploaded by opennote. they may be accessible to others with access to your device. guest imports, note text, avatar and selected guest song id are shared by guests on this browser. signed-in apple music notes store the selected song’s public metadata and preview link with your account. remove them in the note tab or clear site data.</p><h3>visibility and retention</h3><p>account notes are private unless you enable sharing. friend requests share your username, display name and avatar with the other person. sharing your note makes its text and song visible to accepted friends only. removing a friend ends that access. opennote uses no advertising or analytics trackers. album art and previews load from apple, which receives your network address. submitted searches and song or album ids go through opennote to apple. opennote temporarily caches public song information to verify selections. optional portrait lookup for imports sends the artist and album or title. no files are sent. opennote requests lyrics from lrclib for previews using recording ids or song details. if that fails, genius receives the artist and title. for imports, online searches run when you enable them or tap find lyrics. timing adjustments for previews are saved in this browser. hosting infrastructure may process connection data. deleting an account removes its profile and sessions on this server and its imports on this browser. clear site data on any other device separately.</p>'
 };
 if(standalone){
- policies.privacy='<h2>privacy policy</h2><p>notes, profile photos, lyric timing and imported files are stored on this device. other people using the same app on this device can see them. remove them in note or clear app data. apple receives your network address, catalog searches, and requests for artwork and previews. lrclib receives song details for lyrics. if no lyrics are found, genius receives the artist and title. both services receive your network address. optional lookups send song details, never your files or note text. usernames stay on the device. your device stays signed in until you log out. a password protects the profile, photo and note when signed out. imported audio is stored separately without password encryption. there is no cloud backup or password recovery for device accounts. the online option opens separately in your browser. deleting an account removes its profile and local library. guest data is separate.</p>';
+ policies.privacy='<h2>privacy policy</h2><p>notes, profile photos, lyric timing and imported files are stored on this device. other people using the same app on this device can see them. remove them in note or clear app data. apple receives your network address, catalog searches, and requests for artwork and previews. lrclib receives song details for lyrics. if no lyrics are found, genius receives the artist and title. both services receive your network address. optional lookups send song details, never your files or note text. your device password stays on this device. your device stays signed in until you log out. a password protects the profile, photo and note when signed out. imported audio is stored separately without password encryption. there is no cloud backup or password recovery for device accounts. username requests are optional. the friends server stores your chosen username, connections and a hash of your device key. if you turn on sharing, your display name, note text and catalog song are sent to the server for accepted friends. turning sharing off clears the shared note. deleting your account also removes the linked username. deleting an account removes its profile and local library. guest data is separate.</p>';
  policies.privacy+='<h3>friends</h3><p>invites contain your username, a public verification key and any note you opt to include. invites are signed, not encrypted. send them privately. removing a friend deletes their saved snapshot here. it cannot recall copies already shared.</p>';
  policies.terms='<h2>terms of service</h2><p>opennote is a personal music player. use files you have permission to use. songs from apple play as short previews. availability can change. keep your own backup of music and notes.</p>';
 }
@@ -868,9 +877,12 @@ function auth(signup){
   finally{submit.disabled=false}
  };
 }
-async function friendAction(name,action){
- if(standalone){await request('friends',{name,action});await refreshNotes();return}
- const list=await request('friends',{name,action});
+async function friendAction(name,action,live=false){
+ const key=localKey();
+ const list=await request(live?'connection':'friends',{name,action});
+ if(!signed||key!==localKey())return;
+ ++noteGeneration;
+ if(standalone){await refreshNotes();return}
  others=list;renderFriends();renderNotes();
 }
 function renderFriends(){
@@ -882,12 +894,12 @@ function renderFriends(){
   row.className='connection';
   const incoming=user.status==='received';
   const cancel=user.status==='sent'?'cancel':incoming?'decline':'remove';
-  row.innerHTML='<span class="face" aria-hidden="true"></span><span><strong>@'+escapeHtml(user.name)+'</strong><small>'+({friend:escapeHtml(user.display||'friends'),received:'friend request',sent:'request sent'}[user.status])+'</small></span>';
+  row.innerHTML='<span class="face" aria-hidden="true"></span><span><strong>@'+escapeHtml(user.name)+'</strong><small>'+({friend:standalone&&!user.live?'saved invite':escapeHtml(user.display||'friends'),received:'friend request',sent:'request sent'}[user.status])+'</small></span>';
   face(row.querySelector('.face'),user.display||user.name);
   for(const label of incoming?['accept',cancel]:[cancel]){
     const button=document.createElement('button');button.type='button';button.className='text';button.textContent=label;
     button.onclick=async()=>{
-      try{await friendAction(user.name,label==='accept'?'accept':'remove')}
+      try{await friendAction(user.name,label==='accept'?'accept':'remove',user.live)}
       catch(e){toast(e.message)}
     };
     row.append(button);
@@ -947,27 +959,36 @@ function profile(){
  form.innerHTML='<label class="display">display name<input id="display" autocomplete="nickname" autocapitalize="off" type="text" maxlength="24" placeholder="'+escapeHtml(me.name)+'"><small>leave blank to show your username instead.</small></label><label class="option"><span>share my note<small>'+(localNote?'choose a catalog song to share a note.':'show my song and text to accepted friends.')+'</small></span><input class="switch" type="checkbox" id="sharing"></label><label class="option"><span>email updates<small>optional news about new music. no emails are sent in this preview.</small></span><input type="checkbox" class="switch" id="updates"></label><input id="email" placeholder="email address" aria-label="email address" type="email" maxlength="254"><p class="error" role="alert"></p><div class="actions"><button class="pill">save changes</button><button type="button" id="logout">log out</button><button class="danger" type="button" id="delete">delete account</button></div>'+policyLinks;
  $('#display').value=me.display;
  if(standalone){
-   form.querySelectorAll('.option,#email').forEach(el=>el.remove());
+   $('#updates').closest('label').remove();
+   $('#email').remove();
+   if(!me.friendsName)$('#sharing').closest('label').remove();
+   else{
+     $('#sharing').checked=me.sharing;
+     $('#sharing').disabled=!!localNote;
+   }
    form.onsubmit=async e=>{
      e.preventDefault();
-     try{await save({display:displayName($('#display').value)});profile();toast('changes saved')}
+     try{await save({display:displayName($('#display').value),sharing:!!$('#sharing')?.checked});profile();toast('changes saved')}
      catch(error){form.querySelector('.error').textContent=error.message}
    };
-   mobileFriends(section,request,modal,refreshNotes,toast,!localNote&&!!(me.noteText||me.apple));
+   mobileFriends(section,request,modal,refreshNotes,toast,!localNote&&!!(me.noteText||me.apple),me,async (account,share)=>{
+     if(account.library!==me.library)throw Error('profile changed.');
+     me=account;
+     try{if(share&&!localNote)await save({sharing:true})}
+     finally{profile();refreshNotes()}
+   },!!localNote);
    renderFriends();
    accountActions();
    return;
  }
  const friends=document.createElement('section');
  friends.id='friends';
- friends.innerHTML='<h2>friends</h2><form class="invite"><input id="friend" placeholder="friend’s username" aria-label="friend’s username" autocapitalize="off" autocomplete="off" required maxlength="21"><button class="pill">add friend</button></form><div id="connections"></div>';
+ friends.innerHTML='<h2>friends</h2><p class="hint">turn on “share my note” above to show your updates to accepted friends.</p><form class="invite"><input id="friend" placeholder="friend’s username" aria-label="friend’s username" autocapitalize="off" autocomplete="off" required maxlength="21"><button class="pill">add friend</button></form><div id="connections"></div>';
  section.append(friends);
  renderFriends();
  $('.invite').onsubmit=async e=>{
    e.preventDefault();
-   const name=$('#friend').value.trim().toLowerCase().replace(/^@/,'');
-   if(!/^[a-z0-9_]{3,20}$/.test(name)){toast('enter a valid username');return}
-   try{await friendAction(name,'invite');$('#friend').value='';toast('request sent')}
+   try{await friendAction(username($('#friend').value),'invite');$('#friend').value='';toast('request sent')}
    catch(err){toast(err.message)}
  };
  $('#sharing').disabled=!!localNote;$('#sharing').checked=me.sharing;
@@ -987,7 +1008,7 @@ function profile(){
 function accountActions(){
  $('#logout').onclick=()=>leave('logout');
  $('#delete').onclick=()=>{
-  modal('<h2>delete account?</h2><p>this permanently removes your account, note and local music on this device.</p><div class="actions"><button class="pill">cancel</button><button class="danger">delete account</button></div>');
+  modal('<h2>delete account?</h2><p>this permanently removes your account, linked username, friendships, note and local music on this device.</p><div class="actions"><button class="pill">cancel</button><button class="danger">delete account</button></div>');
   $('#content .pill').onclick=()=>dialog.close();$('#content .danger').onclick=()=>leave('delete');
  };
 }

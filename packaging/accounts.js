@@ -1,3 +1,4 @@
+import {createIdentity,origin,publish,social} from './social.js';
 import {editContacts} from './friends.js';
 import {genres} from '../public/taste.js';
 import {symbols,badgeLabel} from '../public/badges.js';
@@ -44,9 +45,7 @@ async function open(name,key,record){
 function read(name){
  return JSON.parse(localStorage.getItem(profileKey(name)));
 }
-// This migration runs before the first signup on an upgraded installation.
-// Never infer shared permissions from a local name. The salt changes when
-// the account is deleted and recreated, and never leaves this device.
+// Bind local ownership to the original account salt before the first signup.
 const ownerKey='opennote-device-owner-v1';
 function migrateOwner(){
  if(localStorage.getItem(ownerKey)===null){
@@ -57,7 +56,9 @@ const awardsKey=salt=>'opennote-awards:'+salt;
 function localProfile(account){
  const salt=encode(account.salt);
  const role=account.name==='siberia'&&localStorage.getItem(ownerKey)===salt?'owner':'member';
- const {contactKey,contacts,...visible}=account.profile;
+ const {contactKey,contacts,identity,...visible}=account.profile;
+ visible.friendsName=identity?.name;
+ visible.friendsEnabled=!!origin;
  return {...visible,role,badges:JSON.parse(localStorage.getItem(awardsKey(salt))||'[]')};
 }
 function award(account,{name,symbol,label,action}){
@@ -124,7 +125,26 @@ export async function accountRequest(path,data){
  }
  if(path==='auth')return authenticate(data);
  const account=signedIn();
- if(path==='notes')return account.profile.contacts||[];
+ const {identity,contacts=[]}=account.profile;
+ if(path==='register'){
+   if(!origin)throw Error('friends server unavailable in this build.');
+   if(identity?.name)return localProfile(account);
+   // Save the key first so a lost response can be retried on the same device.
+   if(!identity)await storeProfile(account,{...account.profile,identity:createIdentity()});
+   const profile=account.profile;
+   const result=await social(profile.identity,'register',{name:data.name});
+   if(active!==account||account.profile!==profile)throw Error('profile changed. try again.');
+   await storeProfile(account,{...profile,identity:{...profile.identity,name:result.name}});
+   return localProfile(account);
+ }
+ if(path==='notes'){
+   const live=identity?.name?await social(identity,'notes'):[];
+   return [...live.map(friend=>({...friend,live:true})),...contacts];
+ }
+ if(path==='connection'){
+   if(!identity?.name)throw Error('enable username requests first.');
+   return social(identity,'friends',{name:data.name,action:data.action});
+ }
  if(path==='friends'){
    const previous=account.profile;
    const profile={...previous};
@@ -136,6 +156,8 @@ export async function accountRequest(path,data){
  }
  if(path==='badges')return award(account,data);
  if(path==='logout'||path==='delete'){
+   if(path==='delete'&&identity)await social(identity,'delete',{});
+   if(active!==account)throw Error('profile changed. try again.');
    await library('delete',session);
    if(path==='delete'){
      localStorage.removeItem(profileKey(account.name));
@@ -150,6 +172,17 @@ export async function accountRequest(path,data){
    const {avatar,display,noteText,apple,photo}=data;
    const profile={...account.profile,avatar,display,apple,photo,noteText:noteText??account.profile.noteText};
    if(data.genres!==undefined)profile.genres=genres(data.genres);
+   if(identity?.name){
+     profile.sharing=!!data.sharing;
+     const previous=account.profile;
+     const changed=profile.sharing!==previous.sharing||profile.display!==previous.display||
+       profile.noteText!==previous.noteText||profile.apple?.appleId!==previous.apple?.appleId||
+       profile.apple?.noteStart!==previous.apple?.noteStart;
+     if(changed&&(profile.sharing||previous.sharing)){
+       await publish(profile);
+       if(active!==account||account.profile!==previous)throw Error('profile changed. try again.');
+     }
+   }
    await storeProfile(account,profile);
    return localProfile(account);
  }

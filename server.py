@@ -10,6 +10,7 @@ import sqlite3
 import time
 from threading import Lock, BoundedSemaphore
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from contextlib import closing
 
 from fastapi import FastAPI, Request, HTTPException
@@ -26,6 +27,8 @@ dbfile.touch(mode=0o600,exist_ok=True)
 cookie = "opennote_session"
 app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 app.include_router(catalog_router)
+mobile = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.mount('/music/mobile', mobile)
 lock = Lock()
 hash_slots = BoundedSemaphore(3)
 attempts = {}
@@ -46,6 +49,8 @@ with closing(connect()) as db:
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY, uid INTEGER REFERENCES profiles(id) ON DELETE CASCADE,
       expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS mobile_keys (
+      token TEXT PRIMARY KEY, uid INTEGER UNIQUE NOT NULL REFERENCES profiles(id) ON DELETE CASCADE);
     CREATE TABLE IF NOT EXISTS friends (
         sender INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
         recipient INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -69,6 +74,7 @@ with closing(connect()) as db:
     if 'display' not in columns:
         db.execute("ALTER TABLE profiles ADD COLUMN display TEXT NOT NULL DEFAULT ''")
 
+@mobile.exception_handler(RequestValidationError)
 @app.exception_handler(RequestValidationError)
 async def invalid_input(req, exc):
     return JSONResponse({'detail':'invalid account details.'},400)
@@ -77,7 +83,7 @@ async def invalid_input(req, exc):
 async def protect(req:Request, call_next):
     api = req.url.path.startswith('/music/api/')
     if api and req.method == 'POST':
-        # Simple HTML forms cannot supply this header. CORS is disabled.
+        # The cookie API requires a same-origin JSON request.
         if (req.headers.get('x-opennote')!='1' or req.headers.get('sec-fetch-site','same-origin')!='same-origin'
             or req.headers.get('content-type','').split(';')[0]!='application/json'):
             return JSONResponse({'detail':'invalid request'},403)
@@ -91,6 +97,29 @@ async def protect(req:Request, call_next):
          'Permissions-Policy':'microphone=(), camera=(), geolocation=()'})
     if api: response.headers['Cache-Control']='no-store'
     return response
+
+# iOS loads the bundle from file: and Android uses WebViewAssetLoader's
+# origin. Neither origin authenticates a device. These routes ignore cookies.
+mobile_origins = ['null', 'https://appassets.androidplatform.net']
+
+
+@mobile.middleware('http')
+async def guard_mobile(req: Request, call_next):
+    if req.headers.get('origin') not in [None, *mobile_origins]:
+        return JSONResponse({'detail':'invalid origin'}, 403)
+    if req.method == 'POST':
+        if req.headers.get('content-type','').split(';')[0] != 'application/json':
+            return JSONResponse({'detail':'expected json'}, 415)
+        if not req.headers.get('content-length','').isdigit() or int(req.headers['content-length']) > 4096:
+            return JSONResponse({'detail':'request too large'}, 413)
+    response = await call_next(req)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+mobile.add_middleware(CORSMiddleware, allow_origins=mobile_origins,
+                      allow_methods=['GET','POST'], allow_headers=['Authorization','Content-Type'])
+
 
 class Preferences(BaseModel):
     model_config = ConfigDict(extra='forbid',strict=True)
@@ -125,7 +154,20 @@ def digest(value):
 def token(req):
     return digest(req.cookies.get(cookie,''))
 
+def device_key(req):
+    auth = req.headers.get('authorization', '')
+    if not re.fullmatch(r'Bearer [a-f0-9]{64}', auth):
+        raise HTTPException(401, 'invalid device key.')
+    return digest(auth[7:])
+
+
 def user(db, req):
+    if req.app is mobile:
+        row = db.execute('SELECT p.* FROM profiles p JOIN mobile_keys k ON k.uid=p.id WHERE k.token=?',
+                         (device_key(req),)).fetchone()
+        if not row:
+            raise HTTPException(401, 'reconnect your username from profile.')
+        return row
     return db.execute('SELECT p.* FROM profiles p JOIN sessions s ON p.id=s.uid WHERE s.token=? AND s.expires>?',(token(req),time.time())).fetchone()
 
 def apple_note(song_id, start, previous=None):
@@ -133,7 +175,7 @@ def apple_note(song_id, start, previous=None):
         return None
     if previous and json.loads(previous)['appleId'] == song_id:
         return json.dumps({**json.loads(previous),"noteStart":start})
-    # The client is only allowed to choose an ID. Resolve all URLs server-side.
+    # Resolve media URLs from a catalog ID on the server.
     return json.dumps({**lookup(song_id),"noteStart":start}, separators=(',', ':'))
 
 
@@ -181,6 +223,7 @@ def contacts(db, uid):
         """, (uid,)*4)
     return [{**row, 'badges':json.loads(row['badges'] or '[]'), 'apple': json.loads(row['apple']) if row['apple'] else None} for row in rows]
 
+@mobile.get('/notes')
 @app.get('/music/api/notes')
 def notes(req:Request):
     with closing(connect()) as db:
@@ -192,6 +235,7 @@ class FriendAction(BaseModel):
     name: str = Field(pattern=r'^[a-z0-9_]{3,20}$')
     action: str = Field(pattern=r'^(invite|accept|remove)$')
 
+@mobile.post('/friends')
 @app.post('/music/api/friends')
 def connect_friend(req:Request, action:FriendAction):
     with closing(connect()) as db, db:
@@ -276,6 +320,67 @@ def settings(req:Request,p:Preferences):
         db.execute('UPDATE profiles SET avatar=?,song=?,apple=?,note_text=?,email=?,updates=?,sharing=?,display=?,genres=? WHERE id=?',
                    (p.avatar,p.song,apple,text,p.email if p.updates else None,p.updates,p.sharing,display,row['genres'] if p.genres is None else music_genres(p.genres),row['id']))
         return view(user(db,req))
+
+class Username(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    name: str = Field(pattern=r'^[a-z0-9_]{3,20}$')
+
+
+@mobile.post('/register')
+def register_device(req: Request, data: Username):
+    key = device_key(req)
+    now = time.time()
+    with lock:
+        for ip in list(attempts):
+            if attempts[ip][0] < now-180:
+                del attempts[ip]
+        window = attempts.setdefault(('register',req.client.host), [now,0])
+        window[1] += 1
+        if window[1] > 15:
+            raise HTTPException(429, 'please wait before registering again.')
+    with closing(connect()) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        existing = db.execute('SELECT name FROM profiles JOIN mobile_keys ON id=uid WHERE token=?',
+                              (key,)).fetchone()
+        if existing:
+            return {'name': existing['name']}
+        # Device identities have no password login.
+        cursor = db.execute('INSERT OR IGNORE INTO profiles(name,salt,verifier,avatar,song) VALUES(?,?,?,?,?)',
+                            (data.name,secrets.token_bytes(16),b'',0,0))
+        if not cursor.rowcount:
+            raise HTTPException(409, 'that username is taken. try another.')
+        db.execute('INSERT INTO mobile_keys VALUES (?,?)', (key,cursor.lastrowid))
+    return {'name': data.name}
+
+
+class SharedNote(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    sharing: bool
+    noteText: str = Field(default='', max_length=120)
+    appleId: int | None = Field(default=None, ge=1, lt=10**12)
+    noteStart: float = Field(default=0, ge=0, lt=30)
+    display: str = Field(default='', max_length=24)
+
+
+@mobile.post('/share')
+def share_note(req: Request, data: SharedNote):
+    with closing(connect()) as db, db:
+        row = user(db, req)
+        song = apple_note(data.appleId,data.noteStart,row['apple']) if data.sharing else None
+        text = note_text(data.noteText) if data.sharing else ''
+        db.execute('''UPDATE profiles SET apple=?,note_text=?,display=?,sharing=?
+                      WHERE id=(SELECT uid FROM mobile_keys WHERE token=?)''',
+                   (song,text,display_name(data.display),data.sharing,device_key(req)))
+    return {'ok': True}
+
+
+@mobile.post('/delete')
+def delete_device(req: Request):
+    with closing(connect()) as db, db:
+        db.execute('DELETE FROM profiles WHERE id=(SELECT uid FROM mobile_keys WHERE token=?)',
+                   (device_key(req),))
+    return {'ok': True}
+
 
 class Badge(BaseModel):
     model_config = ConfigDict(extra='forbid',strict=True)

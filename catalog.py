@@ -3,6 +3,8 @@ import json
 import os
 import re
 import time
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from collections import deque, OrderedDict
 from functools import lru_cache
 from threading import Lock, BoundedSemaphore
@@ -57,7 +59,7 @@ class Search(BaseModel):
     term: str = Field(min_length=1, max_length=512)
 
 
-def song(item):
+def song(item, country='us'):
     album_id, song_id = item.get('collectionId'), item.get('trackId')
     src, art = item.get('previewUrl') or '', item.get('artworkUrl100') or ''
     if not (type(album_id) is int and type(song_id) is int and 0 < song_id < 10**12
@@ -68,12 +70,12 @@ def song(item):
     return dict(id=f'apple-{song_id}', appleId=song_id, albumId=album_id, title=item['trackName'].lower(),
                 artist=item['artistName'].lower(), album=item['collectionName'].lower(),
                 thumb=art, cover=art.replace('/100x100bb.', '/1200x1200bb.'), src=src,
-                store=f'https://music.apple.com/us/album/{album_id}?i={song_id}',
+                store=f'https://music.apple.com/{country}/album/{album_id}?i={song_id}',
                 preview=True, duration=30, fullDuration=round((item.get('trackTimeMillis') or 0)/1000),
                 lines=[], bpm=84, genre=item.get('primaryGenreName') or '')
 
 
-def music_song(item):
+def music_song(item, country='us'):
     """Normalize an Apple Music API Song resource through the same URL checks."""
     attrs = item['attributes']
     albums = item.get('relationships', {}).get('albums', {}).get('data', [])
@@ -82,7 +84,7 @@ def music_song(item):
     return song(dict(kind='song', trackId=int(item['id']), collectionId=int(album),
                      trackName=attrs['name'], artistName=attrs['artistName'], collectionName=attrs['albumName'],
                      previewUrl=attrs['previews'][0]['url'], artworkUrl100=art,
-                     trackTimeMillis=attrs.get('durationInMillis'), primaryGenreName=(attrs.get('genreNames') or [''])[0]))
+                     trackTimeMillis=attrs.get('durationInMillis'), primaryGenreName=(attrs.get('genreNames') or [''])[0]), country)
 
 
 def parse_link(term):
@@ -93,25 +95,25 @@ def parse_link(term):
         return 'search', term
     try:
         url = urlsplit(term if '://' in term else 'https://' + term)
-        path = re.fullmatch(r'/(?:[a-z]{2}/)?(song|album)/(?:[^/]+/)?([1-9][0-9]{0,11})/?', url.path)
+        path = re.fullmatch(r'/(?:[a-z]{2}/)?(song|album|artist)/(?:[^/]+/)?([1-9][0-9]{0,11})/?', url.path)
         if url.scheme == 'https' and url.netloc.lower() == 'music.apple.com' and path:
             query = parse_qs(url.query, keep_blank_values=True)
-            if path[1] == 'song':
-                return 'song', int(path[2])
+            if path[1] != 'album':
+                return path[1], int(path[2])
             if 'i' not in query:
                 return 'album', int(path[2])
             if re.fullmatch(r'[1-9][0-9]{0,11}', query['i'][0]):
                 return 'song', int(query['i'][0])
     except ValueError:
         pass
-    raise HTTPException(400, 'paste an apple music song or album link, or search by name.')
+    raise HTTPException(400, 'paste an apple music song, album or artist link, or search by name.')
 
 
-def fetch_items(kind, value, token):
+def fetch_items(kind, value, token, country):
     if token:
-        base = 'https://api.music.apple.com/v1/catalog/us/'
+        base = f'https://api.music.apple.com/v1/catalog/{country}/'
         if kind == 'search':
-            url = base + 'search?' + urlencode(dict(term=value, types='songs', limit=25))
+            url = base + 'search?' + urlencode({'term':value, 'types':'songs', 'limit':25, 'include[songs]':'artists'})
         elif kind == 'song':
             url = base + f'songs/{value}?include=albums'
         else:
@@ -121,12 +123,12 @@ def fetch_items(kind, value, token):
             return data['results'].get('songs', {}).get('data', [])
         return data['data']
     if kind == 'search':
-        path = 'search?' + urlencode(dict(term=value, entity='song', limit=25))
-    elif kind == 'album':
+        path = 'search?' + urlencode(dict(term=value, entity='song', limit=200))
+    elif kind in ('album','artist'):
         path = f'lookup?id={value}&entity=song&limit=200'
     else:
         path = f'lookup?id={value}'
-    return json.loads(read('https://itunes.apple.com/' + path))['results']
+    return json.loads(read('https://itunes.apple.com/' + path + '&country=' + country))['results']
 
 
 # Only keep verified catalog metadata, never preview audio or user-supplied URLs.
@@ -143,21 +145,36 @@ def remember(rows):
             tracks.popitem(last=False)
 
 
-def results(kind, value):
-    token = os.environ.get('APPLE_MUSIC_DEVELOPER_TOKEN', '').strip()
+def search_key(text):
+    return ''.join(c for c in unicodedata.normalize('NFD', text.casefold()) if not unicodedata.combining(c)).strip()
+
+
+def store_results(kind, value, country):
+    token = os.environ.get('APPLE_MUSIC_DEVELOPER_TOKEN', '').strip() if kind != 'artist' else ''
     for auth in ([token, ''] if token else ['']):
         try:
-            items = fetch_items(kind, value, auth)
+            items = fetch_items(kind, value, auth, country)
             rows = {}
+            artist_id = None
             for item in items:
                 try:
-                    row = music_song(item) if auth else song(item)
+                    row = music_song(item, country) if auth else song(item, country)
+                    if not row or (kind == 'song' and row['appleId'] != value) or (kind == 'album' and row['albumId'] != value):
+                        continue
+                    rows[row['appleId']] = row
+                    if kind == 'search' and country == 'hu' and not artist_id and search_key(row['artist']) == search_key(value):
+                        candidate = item['relationships']['artists']['data'][0]['id'] if auth else item.get('artistId')
+                        if re.fullmatch(r'[1-9][0-9]{0,11}', str(candidate)):
+                            artist_id = int(candidate)
                 except (KeyError, IndexError, ValueError, TypeError, AttributeError):
                     continue
-                if row and (kind != 'song' or row['appleId'] == value) and (kind != 'album' or row['albumId'] == value):
-                    rows[row['appleId']] = row
+            if artist_id:
+                try:
+                    for track in store_results('artist', artist_id, country):
+                        rows.setdefault(track['appleId'], track)
+                except HTTPException:
+                    pass  # Keep the name search if the artist lookup fails.
             if rows or not auth:
-                remember(rows.values())
                 return list(rows.values())
         except HTTPException as error:
             if not auth or error.status_code != 502:
@@ -167,12 +184,42 @@ def results(kind, value):
                 raise HTTPException(502, 'couldn’t read these results. try another search.')
 
 
-def lookup(song_id):
+def results(kind, value, preferred='us'):
+    rows = {}
+    if kind == 'search':
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            searches = [pool.submit(store_results, kind, value, country) for country in ('hu', 'us')]
+            failures = []
+            for search in searches:
+                try:
+                    for track in search.result():
+                        rows.setdefault(track['appleId'], track)
+                except HTTPException as error:
+                    failures.append(error)
+            if len(failures) == len(searches):
+                raise failures[0]
+        match = search_key(value)
+        songs = sorted(rows.values(), key=lambda t: 0 if search_key(t['artist']) == match else
+                       1 if search_key(t['title']) == match else 2)
+    else:
+        try:
+            songs = store_results(kind, value, preferred)
+        except HTTPException as error:
+            if error.status_code != 502:
+                raise
+            songs = []
+        if not songs:
+            songs = store_results(kind, value, 'hu' if preferred == 'us' else 'us')
+    remember(songs)
+    return songs
+
+
+def lookup(song_id, preferred='us'):
     with lock:
         hit = tracks.get(song_id)
         if hit and time.monotonic() - hit[0] < 3600:
             return hit[1]
-    matches = results('song', song_id)
+    matches = results('song', song_id, preferred)
     if not matches:
         raise HTTPException(404, 'this song has no available preview. try another release.')
     return matches[0]
@@ -180,13 +227,14 @@ def lookup(song_id):
 
 @router.post('/catalog')
 def catalog(data: Search):
-    term = data.term.strip()
+    term = unicodedata.normalize('NFC', data.term.strip())
     if not term:
         raise HTTPException(400, 'enter a song or artist.')
     kind, value = parse_link(term)
+    preferred = 'hu' if re.match(r'^(?:https://)?music\.apple\.com/hu/', term, re.I) else 'us'
     if kind == 'song':
-        return [lookup(value)]
-    return results(kind, value)
+        return [lookup(value, preferred)]
+    return results(kind, value, preferred)
 
 
 class Album(BaseModel):

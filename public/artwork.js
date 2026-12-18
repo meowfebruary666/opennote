@@ -202,8 +202,7 @@ export function framing(w,h,ratio,focus,layout){
  };
 }
 
-// Measure contrast where the lyrics are actually rendered. Artwork never
-// needs to be uploaded or rewritten to fit a new screen.
+// Sample contrast under the lyric area.
 function contrast(img,rect,w,h,onPalette){
  const sample=document.createElement('canvas');
  sample.width=sample.height=64;
@@ -298,8 +297,7 @@ function automaticFrame(img,w,h){
  return safeFocus(data,sample.width,sample.height,fraction,ratio>screen);
 }
 
-// Build progressively softer versions of a sleeve. Sample from the edges
-// rather than mirroring the image, so headlines and faces never repeat.
+// Extend edge pixels to avoid repeating faces or lettering.
 function backdrop(canvas,img,w,h,rect,onPalette){
  const longest=Math.max(w,h);
  const factor=Math.min(1,720/longest);
@@ -355,8 +353,7 @@ function backdrop(canvas,img,w,h,rect,onPalette){
      const dx=Math.max(softLeft?left-x:-Infinity,softRight?x-left-width:-Infinity);
      const dist=Math.max(dx,dy);
      if(dist < -pad)continue;
-     // At the seam the image is still sharp. Blur broadens progressively
-     // through the margin before it settles into the cover's own colors.
+     // Increase blur with distance from the cover edge.
      const edge=clamp((dist+pad)/minSide,0,.8);
      const outside=Math.max(0,dist/minSide);
      const softness=detailed ? Math.min(1,edge/.03)*3.7+outside*12 : Math.log2(1+edge*edge*235+outside*65);

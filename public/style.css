@@ -162,7 +162,7 @@ body{overflow-x:clip}
 #lyrics h2 span{background-image:linear-gradient(90deg,white calc(var(--lit) - 5%),#ffffffa8 calc(var(--lit) + 6%))}
 #lyrics h2.still span{background:none;color:white}
 @media(min-aspect-ratio:116/100) and (max-height:570px){#lyrics p{margin-top:5px}}
-/* The home feed is a single column of notes. */
+/* home feed */
 @font-face{font-family:dm;src:url(fonts/dmbold.ttf);font-weight:700;font-display:swap}
 :root{--column:min(740px,100% - var(--gutter)*2)}
 header,main,footer nav{width:var(--column)}
@@ -223,7 +223,7 @@ nav button[aria-current]:after{content:'';position:absolute;bottom:4px;left:calc
 small,.songInfo strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 small,.hint,.links{color:var(--dim);font-size:14px;line-height:1.45}
 .option small{white-space:normal}
-/* One continuous sleeve across the whole screen. */
+/* album artwork */
 #sleeve{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #sleeve{will-change:transform;transition:opacity .28s ease}
 #world{will-change:auto}
@@ -253,7 +253,7 @@ small,.hint,.links{color:var(--dim);font-size:14px;line-height:1.45}
 #results{overflow-wrap:anywhere}
 #results .songInfo span:last-child{flex:1}
 
-/* The player caption sits opposite the dismiss button, clear of the safe area. */
+/* player caption */
 #player #close{left:calc(clamp(16px,4vw,48px) + env(safe-area-inset-left));right:auto}
 #lettering{
  position:absolute;top:calc(clamp(22px,6svh,80px) + env(safe-area-inset-top));
@@ -285,7 +285,7 @@ small,.hint,.links{color:var(--dim);font-size:14px;line-height:1.45}
  #lyrics h2 span{translate:none;rotate:none}
 }
 
-/* Edge-to-edge playback. The art itself is the touch surface. */
+/* playback controls */
 #player{height:100dvh;width:100%;isolation:isolate}
 #player #toggle{
  position:absolute;inset:0;width:100%;height:100%;display:block;
@@ -336,7 +336,7 @@ small,.hint,.links{color:var(--dim);font-size:14px;line-height:1.45}
 #player[data-layout="currents"] #lyrics{text-shadow:0 2px 10px #080110cf}
 #sceneArt{position:absolute;inset:0;width:100%;height:100%}
 
-/* Lyric fonts are loaded only when selected. */
+/* lyric fonts */
 @font-face{font-family:playfair-display;src:url(fonts/playfair-display.woff2) format('woff2');font-weight:100 900;font-display:swap}
 #lyrics[data-font="7"]{--type:playfair-display;--size:0.91;--weight:650;--height:1.13}
 @font-face{font-family:space-grotesk;src:url(fonts/space-grotesk.woff2) format('woff2');font-weight:100 900;font-display:swap}

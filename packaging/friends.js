@@ -1,5 +1,4 @@
-// Device profiles never send their passwords or account records to a server.
-// Friends exchange signed snapshots. Only a public catalog id can select audio.
+// Offline invites sign a snapshot of the note and its catalog ID.
 const algorithm={name:'ECDSA',namedCurve:'P-256'};
 const signing={name:'ECDSA',hash:'SHA-256'};
 const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes)));
