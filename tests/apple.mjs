@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {appleArtists,appleCatalog,cachedPreview} from '../public/apple.js';
+import {appleArtists,appleCatalog,cachedPreview,artistMatch,releases,episodes} from '../public/apple.js';
 
 function song(trackId,artistName='Krúbi'){
  return {
@@ -69,3 +69,33 @@ const region=await appleCatalog('title',async path=>{
 },'de');
 assert.equal(region[0].appleId,55);
 console.log('artist names, region selection and local preview cache passed');
+
+const [kubik]=await appleArtists('Lil Kubik a Creeper',()=>assert.fail('expected a direct artist match'));
+assert.equal(kubik.artistId,1466296494);
+assert.equal(kubik.country,'hu');
+const songs=await appleCatalog('lil kubik creeper',async path=>{
+ assert.match(path,/^lookup\?id=1466296494&entity=song&limit=200&country=hu$/);
+ return {results:[{...song(42,kubik.name),artistId:kubik.artistId}]};
+});
+assert.deepEqual(artistMatch(kubik.name,songs),kubik);
+assert.equal(artistMatch('krubi',[{artist:'krúbi',artistId:123,country:'hu'}]).artistId,123);
+assert.equal(artistMatch('title',songs),null);
+const record={collectionId:8,collectionName:'first',trackCount:10,artworkUrl100:song(1).artworkUrl100};
+const albums=await releases(kubik,async path=>{
+ assert.match(path,/^lookup\?id=1466296494&entity=album/);
+ return {results:[{wrapperType:'artist'},{...record,collectionId:7,collectionName:'short - EP'},
+  record,record,{...record,collectionId:9,artworkUrl100:'http://example.org/a'}]};
+});
+assert.deepEqual(albums.map(a=>[a.albumId,a.short]),[[7,true],[8,false]]);
+assert.match(albums[1].cover,/1200x1200bb\.jpg$/);
+const episode={kind:'podcast-episode',trackId:1000631183559,trackName:'interview with Lil Kubik a Creeper',
+ previewUrl:'https://anchor.fm/s/abc/audio.mp3',trackTimeMillis:72000};
+const podcasts=await episodes(kubik,async path=>{
+ assert.match(path,/entity=podcastEpisode/);
+ return {results:[episode,episode,{...episode,trackId:2,trackName:'other name'},
+  {...episode,trackId:3,previewUrl:'https://anchor.fm.example.org/a'},
+  {...episode,trackId:4,previewUrl:'http://anchor.fm/a'},
+  {...episode,trackId:5,previewUrl:'https://host@anchor.fm/a'}]};
+});
+assert.deepEqual(podcasts.map(e=>[e.id,e.duration]),[['episode-1000631183559',72]]);
+console.log('artist lookups, release types and episode filtering passed');

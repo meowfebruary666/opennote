@@ -77,6 +77,8 @@ export async function appleArtists(value,request,region){
  const {term,stores}=query(value,region);
  if(!term)throw Error('enter an artist name.');
  const artists=new Map();
+ const featured=featuredArtist(term,region);
+ if(featured)return [featured];
  const rows=await acrossStores(stores,async country=>{
    const params=new URLSearchParams({term,entity:'musicArtist',limit:25,country});
    const data=await request('search?'+params);
@@ -92,6 +94,13 @@ export async function appleArtists(value,request,region){
 
 export async function appleCatalog(value,request,region){
  const q=query(value,region);
+ const featured=q.kind==='search'&&featuredArtist(q.term,region);
+ if(featured){
+   for(const country of new Set([featured.country,...q.stores])){
+     const tracks=await fromStore({kind:'artist',id:featured.artistId},country,request).catch(()=>[]);
+     if(tracks.length)return tracks;
+   }
+ }
  if(q.kind!=='search'){
    let failure;
    for(const country of q.stores){
@@ -111,4 +120,60 @@ export async function appleCatalog(value,request,region){
  const match=key(q.term);
  const rank=t=>key(t.artist)===match?0:key(t.title)===match?1:2;
  return [...tracks.values()].sort((a,b)=>rank(a)-rank(b));
+}
+
+export function featuredArtist(value,region){
+ const name=key(value).replace(/[^a-z0-9]+/g,' ').trim();
+ if(!['lil kubik a creeper','lil kubik creeper'].includes(name))return null;
+ return {name:'lil kubik a creeper',artistId:1466296494,country:regionCode(region)?region:'hu'};
+}
+
+export function artistMatch(term,songs,region){
+ const exact=featuredArtist(term,region);
+ if(exact)return exact;
+ const song=songs.find(t=>validId(t.artistId)&&key(t.artist)===key(term));
+ return song?{name:song.artist,artistId:song.artistId,country:song.country}:null;
+}
+
+function artwork(url){
+ return typeof url==='string'&&/^https:\/\/is[1-5]-ssl\.mzstatic\.com\/image\/thumb\//.test(url)?url:null;
+}
+
+export async function releases(artist,request){
+ const {artistId,country}=artist;
+ if(!validId(artistId)||!regionCode(country))throw Error('check the artist.');
+ const params=new URLSearchParams({id:artistId,entity:'album',limit:200,country});
+ const data=await request('lookup?'+params);
+ const records=new Map();
+ for(const item of data.results.slice(0,201)){
+   const albumId=item?.collectionId,thumb=artwork(item?.artworkUrl100);
+   if(!validId(albumId)||!thumb||typeof item.collectionName!=='string'||records.has(albumId))continue;
+   const title=item.collectionName.toLowerCase();
+   records.set(albumId,{albumId,title,thumb,country,cover:thumb.replace('/100x100bb.','/1200x1200bb.'),
+     genre:item.primaryGenreName||'',year:item.releaseDate?.slice(0,4)||'',count:item.trackCount,
+     short:/ - (single|ep)$/.test(title)||item.trackCount<4});
+ }
+ return [...records.values()];
+}
+
+const podcastHosts=new Set(['anchor.fm','traffic.libsyn.com','traffic.megaphone.fm','feeds.soundcloud.com',
+ 'podcasts.captivate.fm','cdn.simplecast.com','audio.simplecast.com','media.transistor.fm','audioboom.com',
+ 'mcdn.podbean.com','sphinx.acast.com','chtbl.com','art19.com','rss.art19.com','dts.podtrac.com']);
+export async function episodes({name,country},request){
+ if(!name||!regionCode(country))return [];
+ const params=new URLSearchParams({term:name.slice(0,155),media:'podcast',entity:'podcastEpisode',limit:25,country});
+ const data=await request('search?'+params);
+ const result=new Map();
+ const words=s=>' '+key(s).replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
+ for(const item of data.results.slice(0,25)){
+   if(item?.kind!=='podcast-episode'||!Number.isSafeInteger(item.trackId)||item.trackId<=0||typeof item.trackName!=='string'||
+     !words(item.trackName+' '+(item.collectionName||'')).includes(words(name)))continue;
+   let url;
+   try{url=new URL(item.previewUrl)}catch{continue}
+   if(url.protocol!=='https:'||url.port||url.username||url.password||!podcastHosts.has(url.hostname))continue;
+   result.set(item.trackId,{episode:true,id:'episode-'+item.trackId,src:url.href,
+    title:item.trackName.toLowerCase(),artist:String(item.collectionName||'podcast').toLowerCase(),
+    thumb:artwork(item.artworkUrl160),duration:Math.round((item.trackTimeMillis||0)/1000)});
+ }
+ return [...result.values()];
 }

@@ -30,7 +30,7 @@ export function artistRows(area,artists,choose){
    const name=document.createElement('strong');
    name.textContent=artist.name;
    const action=document.createElement('span');
-   action.textContent='songs →';
+   action.textContent='artist →';
    row.append(name,action);
    row.onclick=()=>choose(artist);
    area.append(row);

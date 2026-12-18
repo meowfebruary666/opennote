@@ -1,5 +1,6 @@
 import {musicSearch,artistRows} from './music-search.js';
-import {cachedPreview} from './apple.js';
+import {openArtist} from './artist-page.js';
+import {artistMatch,cachedPreview} from './apple.js';
 import {mobileFriends,username} from './friends.js';
 import {activeLine,lyricText,originalLyrics,clipStart,setupPicker} from './player.js';
 import {syncWords} from './sync.js';
@@ -71,8 +72,10 @@ function clock(){
  $('time').textContent=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
 }
 clock();setInterval(clock,10000);
+let artistPage=null;
 function showPage(page){
  if(!player.hidden)closePlayer();
+ artistPage?.close();
  for(const button of all('[data-page]')){
   const on=button.dataset.page===page;
   if(on)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
@@ -327,6 +330,20 @@ const filters=standalone?musicSearch(()=>{
  if($('#query').value.trim())$('#catalog').click();
  else $('#query').focus();
 }):null;
+function visitArtist(artist,initial=[]){
+ if(!player.hidden)closePlayer();
+ artistPage?.close();
+ artistPage=openArtist(artist,{
+   request,initial,
+   openPlayer(track,items,chooseStart,position){
+     previewQueue=items;
+     play(track);
+     if(position)audio.currentTime=position;
+     if(chooseStart)$('#use').click();
+   },
+   onClose(){artistPage=null}
+ });
+}
 function music(found=null){
  textPreview();
  searchVersion++;
@@ -347,6 +364,10 @@ function music(found=null){
  const matches=suggestions(me,available,genre=>{
    $('#query').value=genre;music();$('#catalog').click();
  });
+ if(standalone&&found){
+   const artist=artistMatch(value,found,filters.select.value);
+   if(artist)artistRows(area,[artist],a=>visitArtist(a,found.filter(t=>t.artistId===a.artistId)));
+ }
  let shown=0;
  function appendPage(){
  const end=found?Math.min(shown+40,matches.length):matches.length;
@@ -402,19 +423,18 @@ async function searchMusic(term){
     if(version!==searchVersion)return;
     $('#catalog').disabled=false;
     status.hidden=true;
-    artistRows($('#results'),artists,artist=>{
-      filters.mode(false);
-      $('#query').value=artist.name;
-      music();
-      searchMusic('https://music.apple.com/'+artist.country+'/artist/'+artist.artistId);
-      window.scrollTo(0,0);
-    });
+    artistRows($('#results'),artists,artist=>visitArtist(artist));
     return;
   }
   const songs=await request('catalog',standalone?{term,region}:{term});
   if(version===searchVersion){
     filters?.mode(false);
     music(songs);
+    if(standalone&&!songs.length&&!/^(https?:\/\/|music\.apple\.com\/)/i.test(term)){
+      const pending=searchVersion;
+      const artists=await request('artists',{term,region}).catch(()=>[]);
+      if(searchVersion===pending&&artists.length)artistRows($('#results'),artists,artist=>visitArtist(artist));
+    }
     if(songs.length){
       status.hidden=false;status.textContent=songs.length+(songs.length===1?' song':' songs')+' · tap to preview or + to set your note.';
     }
@@ -663,6 +683,7 @@ function play(track,autoplay=true){
  stopListening();
  const entering=player.hidden;
  if(entering){
+   artistPage?.suspend();
    returnFocus=document.activeElement;
    for(const el of all('header,main,footer'))el.inert=true;
  }
@@ -708,6 +729,7 @@ function closePlayer(){
  mediaUrl=null;player.hidden=true;current=null;
  for(const el of all('header,main,footer'))el.inert=false;
  returnFocus?.focus({preventScroll:true});
+ artistPage?.restore();
 }
 let cues=[];
 function syncLyrics(t){
@@ -831,7 +853,11 @@ function lyricSheet(){
      music();
      searchMusic(id?'https://music.apple.com/'+(track.country||'us')+'/'+kind+'/'+id:label);
    };
-   action('more by artist',()=>browse(track.artist,'artist',track.artistId));
+   action('more by artist',()=>{
+     if(!track.artistId)return browse(track.artist,'artist');
+     dialog.close();
+     visitArtist({name:track.artist,artistId:track.artistId,country:track.country||'us'},[track]);
+   });
    if(track.albumId)action('view album',()=>browse(track.album,'album',track.albumId));
  }else if(track.preview)link('apple music ↗',track.store);
  if(caption?.url)link(caption.source+' ↗',caption.url);
@@ -927,6 +953,7 @@ audio.onplay=()=>{
 audio.onseeking=audio.onseeked=audio.onratechange=audio.ontimeupdate=tick;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current)tick()});
 function skip(n){
+ if(!current){artistPage?.move(n);return}
  const list=current.preview?previewQueue:locals;
  if(list.length<2)return;
  play(list[(list.indexOf(current)+n+list.length)%list.length]);
@@ -954,7 +981,7 @@ surface.onclick=e=>{
 audio.onended=()=>{if(current&&!current.preview)skip(1)};
 if('mediaSession' in navigator){
  for(const [name,handler] of Object.entries({
-  play:()=>{if(current)startAudio()},pause:()=>audio.pause(),nexttrack:()=>skip(1),previoustrack:()=>skip(-1),
+  play:()=>current?startAudio():artistPage?.play(),pause:()=>current?audio.pause():artistPage?.pause(),nexttrack:()=>skip(1),previoustrack:()=>skip(-1),
   seekto:event=>{if(Number.isFinite(event.seekTime))audio.currentTime=event.seekTime}
  })){
   try{navigator.mediaSession.setActionHandler(name,handler)}catch{}
@@ -963,7 +990,7 @@ if('mediaSession' in navigator){
 $('#close').onclick=closePlayer;
 document.addEventListener('keydown',e=>{
  if(player.hidden||dialog.open||e.target.closest('#clipPicker'))return;
- if(e.key==='Escape')closePlayer();
+ if(e.key==='Escape'){e.preventDefault();closePlayer()}
  if(e.key==='ArrowRight')skip(1);
  if(e.key==='ArrowLeft')skip(-1);
  if(e.key==='m')audio.muted=!audio.muted;
@@ -991,7 +1018,7 @@ const policies={
  privacy:'<h2>privacy policy</h2><p>effective december 14, 2026</p><h3>your account</h3><p>custom photos and font choices stay on this device.</p><p>opennote stores your username, optional display name, friend requests, friendships, salted password hash, selected avatar, catalog song, note text and preferences on this server. an essential session cookie expires after seven days. login attempts are counted by username and network address in three-minute windows. old counters are cleared on the next login attempt.</p><h3>email</h3><p>updates are off by default. an email address is stored only if you opt in. turning updates off and saving removes it. this preview has no outgoing mail service.</p><h3>music on your device</h3><p>imported songs, cover images and lyrics stay in this browser’s local storage and are never uploaded by opennote. they may be accessible to others with access to your device. guest imports, note text, avatar and selected guest song id are shared by guests on this browser. signed-in apple music notes store the selected song’s public metadata and preview link with your account. remove them in the note tab or clear site data.</p><h3>visibility and retention</h3><p>account notes are private unless you enable sharing. friend requests share your username, display name and avatar with the other person. sharing your note makes its text and song visible to accepted friends only. removing a friend ends that access. opennote uses no advertising or analytics trackers. album art and previews load from apple, which receives your network address. submitted searches and song or album ids go through opennote to apple. opennote temporarily caches public song information to verify selections. optional portrait lookup for imports sends the artist and album or title. no files are sent. opennote requests lyrics from lrclib for previews using recording ids or song details. if that fails, genius receives the artist and title. for imports, online searches run when you enable them or tap find lyrics. timing adjustments for previews are saved in this browser. hosting infrastructure may process connection data. deleting an account removes its profile and sessions on this server and its imports on this browser. clear site data on any other device separately.</p>'
 };
 if(standalone){
- policies.privacy='<h2>privacy policy</h2><p>notes, profile photos, lyric timing and imported files are stored on this device. other people using the same app on this device can see them. remove them in note or clear app data. apple receives your network address, catalog searches, and requests for artwork and previews. lrclib receives song details for lyrics. if no lyrics are found, genius receives the artist and title. both services receive your network address. optional lookups send song details, never your files or note text. your device password stays on this device. your device stays signed in until you log out. a password protects the profile, photo and note when signed out. imported audio is stored separately without password encryption. there is no cloud backup or password recovery for device accounts. username requests are optional. the friends server stores your chosen username, connections and a hash of your device key. if you turn on sharing, your display name, note text and catalog song are sent to the server for accepted friends. turning sharing off clears the shared note. deleting your account also removes the linked username. deleting an account removes its profile and local library. guest data is separate.</p>';
+ policies.privacy='<h2>privacy policy</h2><p>notes, profile photos, lyric timing and imported files are stored on this device. other people using the same app on this device can see them. remove them in note or clear app data. apple receives your network address, catalog searches, and requests for artwork and previews. lrclib receives song details for lyrics. if no lyrics are found, genius receives the artist and title. both services receive your network address. opening the episodes tab searches apple podcasts for the artist. playing an episode connects to its audio host. optional lookups send song details, never your files or note text. your device password stays on this device. your device stays signed in until you log out. a password protects the profile, photo and note when signed out. imported audio is stored separately without password encryption. there is no cloud backup or password recovery for device accounts. username requests are optional. the friends server stores your chosen username, connections and a hash of your device key. if you turn on sharing, your display name, note text and catalog song are sent to the server for accepted friends. turning sharing off clears the shared note. deleting your account also removes the linked username. deleting an account removes its profile and local library. guest data is separate.</p>';
  policies.privacy+='<h3>friends</h3><p>invites contain your username, a public verification key and any note you opt to include. invites are signed, not encrypted. send them privately. removing a friend deletes their saved snapshot here. it cannot recall copies already shared.</p>';
  policies.terms='<h2>terms of service</h2><p>opennote is a personal music player. use files you have permission to use. songs from apple play as short previews. availability can change. keep your own backup of music and notes.</p>';
 }

@@ -23,7 +23,10 @@ for name in ['style.css','opennote-192.png','logo.svg']:
 shutil.copyfile('public/vendor/licenses.txt',root/'licenses.txt')
 policy = ("default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file: 'unsafe-inline'; "
           "font-src 'self' file:; img-src 'self' file: data: blob: https://*.mzstatic.com; "
-          "media-src blob: https://audio-ssl.itunes.apple.com; connect-src 'self' https://lrclib.net https://audio-ssl.itunes.apple.com; "
+          "media-src blob: https://audio-ssl.itunes.apple.com https://anchor.fm https://d3ctxlq1ktw2nl.cloudfront.net "
+          "https://*.libsyn.com https://*.megaphone.fm https://*.soundcloud.com https://*.sndcdn.com https://*.captivate.fm "
+          "https://*.simplecast.com https://*.transistor.fm https://audioboom.com https://*.audioboom.com https://*.podbean.com "
+          "https://*.acast.com https://chtbl.com https://art19.com https://*.art19.com https://dts.podtrac.com; connect-src 'self' https://lrclib.net https://audio-ssl.itunes.apple.com; "
           "base-uri 'none'; form-action 'none'; frame-src 'none'")
 # Set an empty origin for invite-only builds, or supply a self-hosted server.
 friends = os.environ.get('OPENNOTE_FRIENDS_ORIGIN','').rstrip('/')

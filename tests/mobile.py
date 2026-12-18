@@ -68,7 +68,53 @@ def upgrade(page, url):
     expect(page.locator('#session .pill')).to_be_visible()
 
 
-def check(page, url):
+def artist_page(page, ios, url):
+    artwork = 'https://is1-ssl.mzstatic.com/image/thumb/Music/100x100bb.jpg'
+    album = dict(collectionId=5, collectionName='test album', trackCount=10, artworkUrl100=artwork)
+    tracks = [dict(album, kind='song', artistId=1466296494, artistName='Lil Kubik a Creeper',
+                   trackId=n, trackName=f'track {n}',
+                   previewUrl=f'https://audio-ssl.itunes.apple.com/itunes-assets/{n}.m4a')
+              for n in (1, 2)]
+    if ios:
+        page.evaluate("""({album,tracks})=>{
+            window.webkit.messageHandlers.apple.postMessage=async path=>{
+                const kind=new URLSearchParams(path.split('?')[1]).get('entity');
+                return JSON.stringify({results:kind==='album'?[album]:tracks});
+            };
+        }""", dict(album=album, tracks=tracks))
+    else:
+        page.route('**/catalog/lookup?*', lambda r: r.fulfill(json={
+            'results': [album] if 'entity=album' in r.request.url else tracks}))
+    page.route('https://audio-ssl.itunes.apple.com/**', lambda r: r.fulfill(
+        path=Path('tests/fixtures/import.mp3'), content_type='audio/mpeg'))
+    page.click('[data-page=music]')
+    page.fill('#query','lil kubik a creeper')
+    page.click('#catalog')
+    page.click('.artistResult')
+    expect(page.locator('.artistHeading h1')).to_have_text('lil kubik a creeper')
+    expect(page.locator('.artistSleeve')).to_have_css('opacity','1')
+    expect(page.locator('.artistRow')).to_have_count(2)
+    page.click('.artistSkip')
+    expect(page.locator('.playingInfo strong')).to_have_text('track 2')
+    page.click('[data-section=albums]')
+    page.click('.artistItem')
+    expect(page.locator('.albumBack')).to_contain_text('test album')
+    expect(page.locator('.artistRow')).to_have_count(2)
+    page.locator('.artistRow .icon').first.click()
+    expect(page.locator('#clipPicker')).to_be_visible()
+    page.click('#clipPicker .cancel')
+    page.click('#close')
+    expect(page.locator('#artistPage')).to_be_visible()
+    page.click('.artistClose')
+    expect(page.locator('#artistPage')).to_have_count(0)
+    page.click('#musicSearch button:text-is("artists")')
+    page.click('.artistResult')
+    expect(page.locator('.artistRow')).to_have_count(2)
+    page.click('.artistClose')
+    assert page.url.split('#', 1)[0] == url and len(page.context.pages) == 1, page.url
+
+
+def check(page, url, ios):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.route('https://lrclib.net/**',lambda r:r.fulfill(json=[],headers={'Access-Control-Allow-Origin':'*'}))
@@ -214,6 +260,7 @@ def check(page, url):
     page.click('#content .danger')
     expect(page.locator('#session .pill')).to_be_visible()
     assert not page.evaluate("localStorage.getItem('opennote-profile:listener')")
+    artist_page(page, ios, url)
     assert not errors, errors
 
 
@@ -240,10 +287,11 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
         else:
             origin = 'https://appassets.androidplatform.net/'
             page.route(origin + '**', lambda r: r.fulfill(path=Path(temp) / 'assets' / r.request.url[len(origin):]))
+            page.route(origin+'portrait/**',lambda r:r.fulfill(status=404,body=''))
             page.route(origin+'genius/**',lambda r:r.fulfill(status=404,body=''))
             page.route(origin+'genius/'+slug,lambda r:r.fulfill(body=fixture,content_type='text/plain'))
             url = origin + 'index.html'
         upgrade(page, url)
-        check(page, url)
-        print(platform, 'cover and account tests passed')
+        check(page, url, ios)
+        print(platform, 'cover, account and artist tests passed')
         browser.close()
