@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {appleCatalog} from '../public/apple.js';
+import {appleCatalog,cachedPreview} from '../public/apple.js';
 
 function song(trackId,artistName='Krúbi'){
  return {
@@ -30,6 +30,8 @@ for(const name of ['Kru\u0301bi','krubi']){
  assert.equal(new URLSearchParams(paths[0].split('?')[1]).get('term'),name.normalize('NFC'));
  assert.deepEqual(tracks.map(t=>t.appleId),[1,2,5,4]);
  assert.equal(tracks[0].artist,'krúbi');
+ assert.deepEqual(cachedPreview(tracks[0]),tracks[0]);
+ assert.equal(cachedPreview({...tracks[0],src:'https://example.com/song.m4a'}),null);
  assert.match(tracks[0].store,/\/hu\/album\//);
  assert.match(tracks.at(-1).store,/\/us\/album\//);
 }

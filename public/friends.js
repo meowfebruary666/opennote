@@ -7,7 +7,7 @@ export function username(value){
 export function mobileFriends(section,request,modal,refresh,toast,hasNote,me,connected,localOnly){
  const panel=document.createElement('section');
  panel.id='friends';
- panel.innerHTML='<h2>friends</h2><form class="invite"><input id="friend" placeholder="@username or invite" aria-label="friend username or invite" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2400" required><button class="pill">add friend</button></form><button class="text" id="inviteFriend">create my invite</button><p class="hint">invites contain a one-time copy of a note. use usernames for live updates.</p><div id="connections"></div>';
+ panel.innerHTML='<h2>friends</h2><form class="invite"><input id="friend" placeholder="@username or invite" aria-label="friend username or invite" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2400" required><button class="pill">add friend</button></form><button class="text" id="inviteFriend">create my invite</button><p class="hint">add each other by username for live updates. turn on “share my note” to post. invite codes only share a copy.</p><div id="connections"></div>';
  section.append(panel);
  const form=panel.querySelector('form');
  async function send(name){
@@ -45,7 +45,10 @@ export function mobileFriends(section,request,modal,refresh,toast,hasNote,me,con
  const info=document.createElement(me.friendsName?'p':'button');
  info.className=me.friendsName?'hint':'text';
  info.textContent=me.friendsName?'your username · @'+me.friendsName:'enable username requests';
- if(!me.friendsName)info.onclick=()=>register();
+ if(!me.friendsName){
+   info.id='enableFriends';
+   info.onclick=()=>register();
+ }
  if(me.friendsEnabled||me.friendsName)form.before(info);
  else{
    const input=form.querySelector('input');
@@ -85,9 +88,10 @@ export function mobileFriends(section,request,modal,refresh,toast,hasNote,me,con
        if(!me.friendsName)return register(target);
        return await send(target);
      }
-     const {name,update}=await request('friends',{action:'preview',invite});
+     const {name,update,hasNote}=await request('friends',{action:'preview',invite});
      modal('<h2></h2><p>only accept invites from people you know. names are local to each device. your own note stays private.</p><div class="actions"><button class="pill">accept</button><button>cancel</button></div><p class="error"></p>');
      const box=document.querySelector('#content');
+     if(!hasNote)box.querySelector('p').textContent='no note included. ask for a new invite with “include my current note” checked, or add by username for updates.';
      box.querySelector('h2').textContent=(update?'update ':'add ')+'@'+name+'?';
      box.querySelector('.actions button:last-child').onclick=()=>box.closest('dialog').close();
      box.querySelector('.pill').onclick=async()=>{

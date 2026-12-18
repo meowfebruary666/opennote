@@ -132,6 +132,11 @@ def check(page, url):
     page.fill('#clipStart','3.5')
     page.click('#clipPicker .confirm')
     expect(page.locator('#featured .title')).to_contain_text('new person')
+    expect(page.locator('#featured .noteVisibility')).to_have_text('private · only you')
+    if page.locator('#shareNote').inner_text()=='share a copy':
+        page.click('#shareNote')
+        expect(page.locator('#content input[type=checkbox]')).to_be_checked()
+        page.click('#dismiss')
     page.click('[data-page=profile]')
     expect(page.locator('.badge-member')).to_be_visible()
     expect(page.locator('.badge-writer')).to_be_visible()

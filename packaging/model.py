@@ -26,7 +26,7 @@ def prepare(mobile=None):
         chunk = data[i*8100000:(i+1)*8100000]
         if mobile:
             encoded = base64.b64encode(chunk).decode('ascii')
-            (mobile/f'weights{i}.js').write_text(f'window.opennoteWeights("{encoded}");')
+            (mobile/f'weights{i}.js').write_text(f'document.currentScript?.opennoteWeights?.("{encoded}");')
         else:
             Path(f'public/vendor/weights{i}.bin').write_bytes(chunk)
 

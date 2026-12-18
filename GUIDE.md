@@ -14,7 +14,15 @@ on mobile, an existing encrypted @siberia profile at the first launch of 1.3.0 g
 
 ## friends on mobile
 
-tap add friend, then create my invite. your username is included. sharing your current text and apple song is optional. copy the invite and share it privately. your friend pastes it in add friend, checks your name and taps accept. swap invites to add each other. invites are signed, readable by anyone holding them and valid for seven days. send a new one to refresh a saved note. device usernames are local and there is no central directory. removing a friend deletes their saved snapshot from your profile.
+both people need build 27 or later. open add friend → enable username requests. pick a username for this device, then send a request using the other person’s @username. the recipient accepts in profile. tap share note on home or turn on share my note in profile and save. home refreshes every 12 seconds and when reopened. imported audio stays on the device.
+
+sharing is optional. turning it off removes the shared note. an encrypted device key controls the server username. clearing app data or uninstalling can lose access. deleting the linked account while online removes its username, shared note and friendships.
+
+earlier invite codes are signed, one-time copies. add friends again by username to receive future changes. invite copies can be read by anyone holding the code and expire for import after seven days.
+
+mobile builds use the opennote friends service by default. set `OPENNOTE_FRIENDS_ORIGIN` to the https origin of your own server.py deployment, or set it to an empty string to disable live sharing.
+
+`friends-server/` contains the deployed worker and schema. run `npm test` with node 24 in that directory. for a separate deployment, bind a d1 database as `DB` and apply the included migrations before serving the worker.
 
 ## using multiple devices on the web
 

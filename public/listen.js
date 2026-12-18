@@ -43,7 +43,7 @@ async function bundledWeights(signal){
    await new Promise((resolve,reject)=>{
      const script=document.createElement('script');
      const done=error=>{
-       delete window.opennoteWeights;
+       delete script.opennoteWeights;
        script.remove();
        signal.removeEventListener('abort',cancel);
        if(error)reject(error);else resolve();
@@ -51,8 +51,7 @@ async function bundledWeights(signal){
      const cancel=()=>done(signal.reason);
      signal.addEventListener('abort',cancel,{once:true});
      script.onerror=()=>done(Error('missing weights'));
-     window.opennoteWeights=encoded=>{
-       if(document.currentScript!==script)return;
+     script.opennoteWeights=encoded=>{
        const bytes=atob(encoded);
        for(let j=0;j<bytes.length;j++)weights[i*8100000+j]=bytes.charCodeAt(j);
        done();

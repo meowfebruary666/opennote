@@ -384,7 +384,8 @@ small,.hint,.links{color:var(--dim);font-size:14px;line-height:1.45}
 @font-face{font-family:raleway;src:url(fonts/raleway.woff2) format('woff2');font-weight:100 900;font-display:swap}
 #lyrics[data-font="29"]{--type:raleway;--size:0.91;--weight:700;--height:1.13}
 .noteHeading,.noteActions,.textMeta{display:flex;align-items:center;justify-content:space-between;gap:18px}
-.noteActions{justify-content:flex-start;color:var(--dim)}
+.noteActions{justify-content:flex-start;flex-wrap:wrap;row-gap:0;color:var(--dim)}
+.noteVisibility{display:block;color:var(--dim);font-size:13px;font-weight:400;margin-top:5px}
 .noteActions .text,.noteHeading .text{min-height:44px}
 .noteHeading .text{color:#ddd}
 .noteLine,#textPreview{display:block;color:#ceced3;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;line-height:1.4;margin-top:5px;font-weight:400}

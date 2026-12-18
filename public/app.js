@@ -1,3 +1,4 @@
+import {cachedPreview} from './apple.js';
 import {mobileFriends,username} from './friends.js';
 import {activeLine,lyricText,originalLyrics,clipStart,setupPicker} from './player.js';
 import {syncWords} from './sync.js';
@@ -118,7 +119,7 @@ async function refreshNotes(){
  if(!signed||localKey()!==key||generation!==noteGeneration)return;
  refreshFailed=false;
  const next=list.map(friend=>{
-   if(!standalone||friend.live)return friend;
+   if(!standalone||friend.apple?.src)return friend;
    const song=previews.find(t=>t.appleId===friend.appleId);
    return {...friend,apple:song?{...song,noteStart:friend.noteStart}:null};
  });
@@ -129,6 +130,59 @@ async function refreshNotes(){
 setInterval(()=>{if(!document.hidden&&(!standalone||me.friendsName))refreshNotes()},12000);
 window.addEventListener('focus',refreshNotes);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshNotes()});
+const sharedSongs=new Map();
+async function sharedSong(id){
+ const cached=sharedSongs.get(id);
+ if(cached&&cached.until>Date.now())return cached.result;
+ const entry={until:Date.now()+3600000};
+ entry.result=request('catalog',{term:'https://music.apple.com/us/song/'+id})
+   .then(rows=>rows.find(t=>t.appleId===id)).catch(()=>null);
+ if(sharedSongs.size>=100)sharedSongs.delete(sharedSongs.keys().next().value);
+ sharedSongs.set(id,entry);
+ const track=await entry.result;
+ if(!track)entry.until=Date.now()+30000;
+ return track;
+}
+
+function noteStatus(){
+ if(!signed||localNote)return 'saved on this device';
+ if(!me.sharing)return 'private · only you';
+ return others.some(friend=>friend.status==='friend'&&(!standalone||friend.live))?
+   'shared with friends':'sharing on · add a friend';
+}
+
+function shareNote(){
+ if(!signed){auth(true);return}
+ if(standalone&&!me.friendsName){
+   showPage('profile');
+   if(me.friendsEnabled){
+     $('#enableFriends').click();
+     $('#content input[type=checkbox]').checked=true;
+   }
+   else{
+     $('#inviteFriend').click();
+     $('#content input[type=checkbox]').checked=true;
+   }
+   return;
+ }
+ if(me.sharing){
+   if(!others.some(friend=>friend.status==='friend'&&(!standalone||friend.live)))openFriends();
+   else showPage('profile');
+   return;
+ }
+ modal('<h2>share your note?</h2><p>accepted friends will see your current note and future changes. turn off “share my note” in profile to stop sharing.</p><p class="error" role="alert"></p><button class="pill">share with friends</button>');
+ const button=$('#content .pill');
+ button.onclick=async()=>{
+   button.disabled=true;
+   try{
+     await save({sharing:true});
+     dialog.close();showPage('home');toast(noteStatus());
+   }catch(error){
+     if(button.isConnected){$('#content .error').textContent=error.message;button.disabled=false}
+   }
+ };
+}
+
 function renderNotes(){
  const people=[{...me,track:note()}];
  if(signed){
@@ -155,13 +209,22 @@ function renderNotes(){
     text.textContent=noteText?'edit text':'add text';
     text.onclick=editText;
     actions.append(text);
+    if((track||noteText)&&!localNote){
+      const share=document.createElement('button');
+      share.className='text';share.id='shareNote';
+      share.textContent=!signed?'sign up to share':standalone&&!me.friendsEnabled?'share a copy':
+        me.sharing?'manage sharing':'share note';
+      share.onclick=shareNote;
+      actions.append(share);
+    }
     area.append(actions);
     if(!track&&!noteText)return;
   }
   const sharedId=i&&standalone&&!track&&people[i].appleId;
   const card=document.createElement(track||sharedId?'button':'div');
   card.className='note';card.style.setProperty('--i',Math.min(i,6));
-  const song=track?'<span class="title">'+escapeHtml(track.title)+'</span> <span class="artist">– '+escapeHtml(track.artist)+'</span>':noteText||sharedId?'':'<span class="artist">no note</span>';
+  const label=track||(sharedId&&people[i].label);
+  const song=label?'<span class="title">'+escapeHtml(label.title)+'</span> <span class="artist">– '+escapeHtml(label.artist)+'</span>':noteText||sharedId?'':'<span class="artist">no note</span>';
   card.innerHTML='<span class="dash" aria-hidden="true">—</span><span class="face" aria-hidden="true"></span><span class="copy"><strong>'+escapeHtml(person)+'</strong>'+(song?'<span class="delimiter">; </span>'+song:'')+'</span>';
   face(card.querySelector('.face'),person,i?null:me.photo);
   marks(card.querySelector('strong'),people[i].badges);
@@ -170,23 +233,42 @@ function renderNotes(){
     line.className='noteLine';line.textContent=noteText;
     card.querySelector('.copy').append(line);
   }
-  if(!i)card.id='featured';
+  if(!i){
+    card.id='featured';
+    const visibility=document.createElement('small');
+    visibility.className='noteVisibility';
+    visibility.textContent=noteStatus();
+    card.querySelector('.copy').append(visibility);
+  }
   if(sharedId){
-    card.querySelector('.copy').append(' · play shared song');
+    if(!label){
+      const summary=document.createElement('span');
+      summary.textContent=' · play shared song';
+      card.querySelector('.copy').append(summary);
+      sharedSong(sharedId).then(found=>{
+        if(!found||!card.isConnected)return;
+        summary.innerHTML=' · <span class="title"></span> – <span class="artist"></span>';
+        summary.querySelector('.title').textContent=found.title;
+        summary.querySelector('.artist').textContent=found.artist;
+      });
+    }
     card.onclick=async()=>{
-      try{
-        const results=await request('catalog',{term:'https://music.apple.com/us/song/'+sharedId});
-        const found=results.find(t=>t.appleId===sharedId);
-        if(!found)throw Error('song unavailable.');
-        if(card.isConnected)play({...found,noteStart:people[i].noteStart});
-      }catch(err){toast(err.message)}
+      const found=await sharedSong(sharedId);
+      if(!card.isConnected)return;
+      if(found)play({...found,noteStart:people[i].noteStart});
+      else toast('song unavailable. try again later.');
     };
   }
   if(track)card.onclick=()=>{
     if(track.preview)previewQueue=[track,...previews.filter(song=>!sameTrack(track,song))];
     play(track);
   };
-  if(i&&standalone&&!people[i].live)card.querySelector('.copy').append(' · saved invite');
+  if(i&&standalone&&!people[i].live){
+    const hint=document.createElement('small');
+    hint.className='noteVisibility';
+    hint.textContent=track||sharedId||noteText?'saved invite · add by username for updates':'no note included · ask for a new invite';
+    card.querySelector('.copy').append(hint);
+  }
   if(i)area.append(card);else area.prepend(card);
  });
  $('#badge').hidden=!signed||!others.some(u=>u.status==='received');
@@ -226,7 +308,7 @@ function editText(){
      await save(removeSong?{noteText,apple:null}:{noteText});
      dialog.close();renderNotes();textPreview();
      if(!$('#music').hidden&&removeSong)music();
-     toast('note updated');
+     toast(noteText||note()?noteStatus():'note removed');
    }catch(e){
      form.querySelector('.error').textContent=e.message;
      for(const button of form.querySelectorAll('button'))button.disabled=false;
@@ -312,8 +394,14 @@ async function restoreGuestNote(){
    const value=localStorage.getItem('opennote-guest-note');
    if(/^apple-[1-9][0-9]{0,11}$/.test(value)){
      const id=Number(value.slice(6));
-     const song=previews.find(t=>t.appleId===id)||
-       (await request('catalog',{term:'https://music.apple.com/us/song/'+id}))[0];
+     let song=previews.find(t=>t.appleId===id);
+     if(!song){
+       try{
+         const cached=cachedPreview(JSON.parse(localStorage.getItem('opennote-guest-preview')));
+         if(cached?.appleId===id)song=cached;
+       }catch{localStorage.removeItem('opennote-guest-preview')}
+     }
+     if(!song)song=(await request('catalog',{term:'https://music.apple.com/us/song/'+id}))[0];
      if(me===profile&&song)profile.apple={...song,noteStart:Number(localStorage.getItem('opennote-guest-start'))||0};
    }else if(/^[0-5]$/.test(value))localStorage.removeItem('opennote-guest-note');
  }catch{toast('couldn’t load your saved guest note.')}
@@ -331,6 +419,11 @@ async function save(changes){
      localStorage.setItem('opennote-guest-start',String(apple?clipStart(apple):0));
      if(apple)localStorage.setItem('opennote-guest-note','apple-'+apple.appleId);
      else localStorage.removeItem('opennote-guest-note');
+     try{
+       const preview=cachedPreview(apple);
+       if(preview)localStorage.setItem('opennote-guest-preview',JSON.stringify(preview));
+       else localStorage.removeItem('opennote-guest-preview');
+     }catch{localStorage.removeItem('opennote-guest-preview')}
    }
    me={...me,...changes};
  }
@@ -350,7 +443,7 @@ async function choose(track,noteStart=0){
    localNote=track.file?track.id:null;
    locals.forEach(t=>{t.selected=t===track;t.noteStart=t.selected?noteStart:0});
    if(!player.hidden)closePlayer();
-   showPage('home');toast(track.file?'note saved on this device':'your note is updated');
+   showPage('home');toast(noteStatus());
  }catch(e){toast(e.message)}
  finally{choosing=false}
 }
@@ -863,7 +956,7 @@ function auth(signup){
  if(standalone){
    const hint=document.createElement('p');
    hint.className='hint';
-   hint.textContent=signup?'this account stays on this device. use a unique password. there’s no password reset or cloud sync.':'log in to an account created on this device.';
+   hint.textContent=signup?'your login stays on this device. use a unique password. after signup, enable username requests to share notes with friends.':'log in to an account created on this device.';
    $('#content h2').after(hint);
  }
  $('.alt').onclick=()=>auth(!signup);

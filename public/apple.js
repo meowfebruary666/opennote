@@ -30,6 +30,15 @@ function normalize(item,country){
    store:'https://music.apple.com/'+country+'/album/'+albumId+'?i='+appleId};
 }
 
+// Validate cached previews just like new catalog results.
+export function cachedPreview(track){
+ if(!track)return null;
+ const country=track.store?.startsWith('https://music.apple.com/hu/')?'hu':'us';
+ return normalize({kind:'song',trackId:track.appleId,collectionId:track.albumId,trackName:track.title,
+   artistName:track.artist,collectionName:track.album,previewUrl:track.src,artworkUrl100:track.thumb,
+   trackTimeMillis:track.fullDuration*1000,primaryGenreName:track.genre},country);
+}
+
 async function fromStore({kind,id,term},country,request){
  const params=kind==='search'?{term}:{id};
  if(kind!=='song')Object.assign(params,{entity:'song',limit:200});
