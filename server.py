@@ -60,6 +60,10 @@ with closing(connect()) as db:
     """)
 
     columns = {r['name'] for r in db.execute('PRAGMA table_info(profiles)')}
+    if 'bio' not in columns:
+        db.execute("ALTER TABLE profiles ADD COLUMN bio TEXT NOT NULL DEFAULT ''")
+    if 'share_bio' not in columns:
+        db.execute("ALTER TABLE profiles ADD COLUMN share_bio INTEGER NOT NULL DEFAULT 0")
     if 'genres' not in columns:
         db.execute("ALTER TABLE profiles ADD COLUMN genres TEXT NOT NULL DEFAULT ''")
     if 'badges' not in columns:
@@ -130,6 +134,8 @@ class Preferences(BaseModel):
     noteText: str | None = Field(default=None, max_length=120)
     genres: str | None = Field(default=None,max_length=120)
     display: str = Field(default='',max_length=24)
+    bio: str | None = Field(default=None,max_length=160)
+    shareBio: bool | None = None
     updates: bool = False
     sharing: bool = False
     email: str = Field(default='',max_length=254)
@@ -180,6 +186,12 @@ def apple_note(song_id, start, previous=None, country=None):
     return json.dumps({**track,"noteStart":start}, separators=(',', ':'))
 
 
+def bio_text(value):
+    text = value.strip().lower()
+    if len(text) > 160 or re.search(r'[\x00-\x09\x0b-\x1f\x7f]', text):
+        raise HTTPException(400,'use up to 160 characters for your bio.')
+    return text
+
 def note_text(value):
     text = (value or '').strip().lower()
     if len(text) > 120 or re.search(r'[\x00-\x09\x0b-\x1f\x7f]', text):
@@ -201,7 +213,7 @@ def role(row):
 
 def view(row):
     if row is None: return None
-    return dict(genres=row['genres'],role=role(row),badges=json.loads(row['badges']),noteText=row['note_text'],apple=json.loads(row['apple']) if row['apple'] else None,
+    return dict(bio=row['bio'],shareBio=bool(row['share_bio']),genres=row['genres'],role=role(row),badges=json.loads(row['badges']),noteText=row['note_text'],apple=json.loads(row['apple']) if row['apple'] else None,
                 display=row['display'],library=hashlib.sha256(row['salt']).hexdigest(),name=row['name'],avatar=row['avatar'],song=row['song'],email=row['email'] or '',
                 updates=bool(row['updates']),sharing=bool(row['sharing']))
 
@@ -212,7 +224,7 @@ def me(req:Request):
 
 def contacts(db, uid):
     rows = db.execute("""
-        SELECT p.name, p.avatar, p.display, CASE WHEN f.accepted=1 THEN p.badges END AS badges,
+        SELECT p.name, p.avatar, p.display, CASE WHEN f.accepted=1 AND p.share_bio=1 THEN p.bio ELSE '' END AS bio, CASE WHEN f.accepted=1 THEN p.badges END AS badges,
           CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.song END AS song,
           CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.apple END AS apple,
           CASE WHEN f.accepted=1 AND p.sharing=1 THEN p.note_text ELSE '' END AS noteText,
@@ -318,8 +330,8 @@ def settings(req:Request,p:Preferences):
         if not row: raise HTTPException(401,'please log in again.')
         apple = apple_note(p.appleId, p.noteStart, row['apple'])
         text = row['note_text'] if p.noteText is None else note_text(p.noteText)
-        db.execute('UPDATE profiles SET avatar=?,song=?,apple=?,note_text=?,email=?,updates=?,sharing=?,display=?,genres=? WHERE id=?',
-                   (p.avatar,p.song,apple,text,p.email if p.updates else None,p.updates,p.sharing,display,row['genres'] if p.genres is None else music_genres(p.genres),row['id']))
+        db.execute('UPDATE profiles SET avatar=?,song=?,apple=?,note_text=?,email=?,updates=?,sharing=?,display=?,genres=?,bio=COALESCE(?,bio),share_bio=COALESCE(?,share_bio) WHERE id=?',
+                   (p.avatar,p.song,apple,text,p.email if p.updates else None,p.updates,p.sharing,display,row['genres'] if p.genres is None else music_genres(p.genres),None if p.bio is None else bio_text(p.bio),p.shareBio,row['id']))
         return view(user(db,req))
 
 class Username(BaseModel):
@@ -355,6 +367,7 @@ def register_device(req: Request, data: Username):
 
 
 class SharedNote(BaseModel):
+    bio: str | None = Field(default=None, max_length=160)
     country: str | None = Field(default=None, pattern=r"^[a-z]{2}$")
     model_config = ConfigDict(extra='forbid', strict=True)
     sharing: bool
@@ -370,9 +383,9 @@ def share_note(req: Request, data: SharedNote):
         row = user(db, req)
         song = apple_note(data.appleId,data.noteStart,row['apple'],data.country) if data.sharing else None
         text = note_text(data.noteText) if data.sharing else ''
-        db.execute('''UPDATE profiles SET apple=?,note_text=?,display=?,sharing=?
+        db.execute('''UPDATE profiles SET apple=?,note_text=?,display=?,sharing=?,bio=COALESCE(?,bio),share_bio=COALESCE(?,share_bio)
                       WHERE id=(SELECT uid FROM mobile_keys WHERE token=?)''',
-                   (song,text,display_name(data.display),data.sharing,device_key(req)))
+                   (song,text,display_name(data.display),data.sharing,None if data.bio is None else bio_text(data.bio),None if data.bio is None else bool(data.bio),device_key(req)))
     return {'ok': True}
 
 

@@ -2,19 +2,25 @@
 
 ## first visit
 
-mobile opens on home. sign up or log in from the top of the page, or listen as a guest. signup asks for 1–8 comma-separated genres. profile → your music style lets you edit genres or forget recent plays. the note tab ranks available songs and shows three genre searches. each play of at least eight seconds contributes one genre tag, with greater weight for recent plays. up to 40 tags stay on the device per account.
+mobile opens on home. sign up or log in from the top of the page, or listen as a guest. signup asks for 1–8 comma-separated genres. profile → profile → your music style lets you edit genres or forget recent plays. the note tab ranks available songs and shows three genre searches. each play of at least eight seconds contributes one genre tag, with greater weight for recent plays. up to 40 tags stay on the device per account.
 
 ## owner tools
 
-in profile → manage badges, enter a username, pick one of eight icons and enter a custom name. award again with the same name to change the icon, or remove it. profiles can have up to eight custom badges. accepted friends see badge icons next to notes.
+in profile → profile → manage badges, enter a username, pick one of eight icons and enter a custom name. award again with the same name to change the icon, or remove it. profiles can have up to eight custom badges. accepted friends see badge icons next to notes.
 
 the hosted worker reserves @siberia. set the server secret `OPENNOTE_OWNER_EMAIL` to the site owner’s sign-in email before deployment. signup checks the platform-provided identity and binds the owner role to the resulting profile. future badge actions check the authenticated profile on the server. the self-hosted python server instead uses `OPENNOTE_OWNER_LIBRARY` set to the intended account’s library id from its authenticated profile.
 
 on mobile, an existing encrypted @siberia profile at the first launch of 1.3.0 gets badge tools for profiles on the same installation. reinstalling without data or creating a new profile with the same name does not restore this role.
 
+## profile menu
+
+tap profile, then choose profile to change your photo, display name and bio. bios are private by default. after enabling username requests you can turn on share my bio and save. this shares your bio and display name with accepted friends. your photo stays on this device. tap a friend’s name or avatar on home or in friends to view their profile. tap a song to play it.
+
+settings → privacy settings controls note and bio sharing separately. settings → sign in options lets you turn off stay signed in on mobile or log out. remember your password before turning off automatic sign in. deleting an account requires confirmation.
+
 ## friends on mobile
 
-both people need build 27 or later. open add friend → enable username requests. pick a username for this device, then send a request using the other person’s @username. the recipient accepts in profile. tap share note on home or turn on share my note in profile and save. home refreshes every 12 seconds and when reopened. imported audio stays on the device.
+both people need build 27 or later. open add friend → enable username requests. pick a username for this device, then send a request using the other person’s @username. the recipient accepts in profile → friends. tap share note on home or turn on share my note in settings → privacy settings and save. home refreshes every 12 seconds and when reopened. imported audio stays on the device.
 
 sharing is optional. turning it off removes the shared note. an encrypted device key controls the server username. clearing app data or uninstalling can lose access. deleting the linked account while online removes its username, shared note and friendships.
 

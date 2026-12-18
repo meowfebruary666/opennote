@@ -68,6 +68,7 @@ async function handle(req,db,route){
  if(route==='notes'){
    const rows=await db.prepare(`SELECT u.name,
       CASE WHEN f.accepted=1 THEN u.display ELSE '' END AS display,
+      CASE WHEN f.accepted=1 THEN u.bio ELSE '' END AS bio,
       CASE WHEN f.accepted=1 THEN u.note ELSE '' END AS noteText,
       CASE WHEN f.accepted=1 THEN u.song END AS appleId,
       CASE WHEN f.accepted=1 THEN u.country END AS country,
@@ -85,9 +86,12 @@ async function handle(req,db,route){
    requireValue(country===null||typeof country==='string'&&/^[a-z]{2}$/.test(country));
    requireValue((appleId===null||Number.isSafeInteger(appleId)&&appleId>0&&appleId<1e12)&&
      Number.isFinite(noteStart)&&noteStart>=0&&noteStart<30);
-   if(sharing)await limit(db,'edit:'+id,60,60);
-   await db.prepare('UPDATE users SET display=?,note=?,song=?,country=?,start=? WHERE id=?')
-     .bind(sharing?display:'',sharing?noteText:'',sharing?appleId:null,sharing&&appleId?country:null,sharing&&appleId?noteStart:0,id).run();
+   const bio=data.bio;
+   requireValue(bio===undefined||typeof bio==='string'&&bio.length<=160&&
+     !/[\x00-\x09\x0b-\x1f\x7f]/.test(bio),400,'use up to 160 characters for your bio.');
+   if(sharing||bio!==undefined)await limit(db,'edit:'+id,60,60);
+   await db.prepare('UPDATE users SET display=?,note=?,song=?,country=?,start=?,bio=COALESCE(?,bio) WHERE id=?')
+     .bind(sharing||bio?display:'',sharing?noteText:'',sharing?appleId:null,sharing&&appleId?country:null,sharing&&appleId?noteStart:0,bio??null,id).run();
    return {ok:true};
  }
  const {name,action}=data;

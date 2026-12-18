@@ -4,6 +4,7 @@ export const users=sqliteTable('users',{
  token:text('token').notNull().unique(),
  name:text('name').notNull().unique(),
  display:text('display').notNull().default(''),
+ bio:text('bio').notNull().default(''),
  note:text('note').notNull().default(''),
  song:integer('song'),
  country:text('country'),

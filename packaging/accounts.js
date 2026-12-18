@@ -57,6 +57,7 @@ function localProfile(account){
  const salt=encode(account.salt);
  const role=account.name==='siberia'&&localStorage.getItem(ownerKey)===salt?'owner':'member';
  const {contactKey,contacts,identity,...visible}=account.profile;
+ visible.staySignedIn=visible.staySignedIn!==false&&!account.temporary;
  visible.friendsName=identity?.name;
  visible.friendsEnabled=!!origin;
  return {...visible,role,badges:JSON.parse(localStorage.getItem(awardsKey(salt))||'[]')};
@@ -101,7 +102,8 @@ async function authenticate({name,display,genres:choices,password,signup,accepte
    catch{throw Error('check your username and password on this device.')}
  }
  try{
-   await library('save',session,{name,key});
+   if(account.profile.staySignedIn===false)await library('delete',session);
+   else await library('save',session,{name,key});
  }catch{
    // Keep the current login usable if the device has run out of storage.
    account.temporary=true;
@@ -113,12 +115,14 @@ async function authenticate({name,display,genres:choices,password,signup,accepte
 export async function accountRequest(path,data){
  migrateOwner();
  if(path==='me'){
+   if(active)return {me:localProfile(active)};
    const saved=await library('get',session).catch(()=>null);
    if(!saved?.key)return {me:null};
    try{
      const {name,key}=saved;
      const record=read(name);
      const profile=await open(name,key,record);
+     if(profile.staySignedIn===false){await library('delete',session);return {me:null}}
      active={name,key,salt:decode(record.salt),profile};
      return {me:localProfile(active)};
    }catch{await library('delete',session);return {me:null}}
@@ -126,6 +130,14 @@ export async function accountRequest(path,data){
  if(path==='auth')return authenticate(data);
  const account=signedIn();
  const {identity,contacts=[]}=account.profile;
+ if(path==='session'){
+   const remember=data.remember===true;
+   if(!remember)await library('delete',session);
+   await storeProfile(account,{...account.profile,staySignedIn:remember});
+   if(remember)await library('save',session,{name:account.name,key:account.key});
+   account.temporary=false;
+   return localProfile(account);
+ }
  if(path==='register'){
    if(!origin)throw Error('friends server unavailable in this build.');
    if(identity?.name)return localProfile(account);
@@ -171,6 +183,11 @@ export async function accountRequest(path,data){
  if(path==='settings'){
    const {avatar,display,noteText,apple,photo}=data;
    const profile={...account.profile,avatar,display,apple,photo,noteText:noteText??account.profile.noteText};
+   if(data.bio!==undefined){
+     if(typeof data.bio!=='string'||data.bio.length>160||/[\x00-\x09\x0b-\x1f\x7f]/.test(data.bio))throw Error('use up to 160 characters for your bio.');
+     profile.bio=data.bio;
+   }
+   if(data.shareBio!==undefined)profile.shareBio=!!identity?.name&&data.shareBio===true;
    if(data.genres!==undefined)profile.genres=genres(data.genres);
    if(identity?.name){
      profile.sharing=!!data.sharing;
@@ -178,7 +195,9 @@ export async function accountRequest(path,data){
      const changed=profile.sharing!==previous.sharing||profile.display!==previous.display||
        profile.noteText!==previous.noteText||profile.apple?.appleId!==previous.apple?.appleId||
        profile.apple?.country!==previous.apple?.country||profile.apple?.noteStart!==previous.apple?.noteStart;
-     if(changed&&(profile.sharing||previous.sharing)){
+     const bioChanged=profile.shareBio!==previous.shareBio||
+       (profile.shareBio&&(profile.bio!==previous.bio||profile.display!==previous.display));
+     if(bioChanged||changed&&(profile.sharing||previous.sharing)){
        await publish(profile);
        if(active!==account||account.profile!==previous)throw Error('profile changed. try again.');
      }
