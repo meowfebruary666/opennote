@@ -5,8 +5,15 @@ export const lettering=['dm serif display','cormorant garamond','fraunces','barl
  'literata','exo 2','rubik','lora','bitter',
  'figtree','sora','crimson pro','yanone kaffeesatz','urbanist',
  'teko','vollkorn','josefin sans','unbounded','plus jakarta sans',
- 'libre franklin','archivo narrow','raleway'];
-export const fontScenes=[0,1,2,3,4,5,6,2,3,4,5,3,1,3,2,0,0,4,4,1,3,2,3,5,5,2,4,0,3,1];
+ 'libre franklin','archivo narrow','raleway',
+ 'abril fatface','alfa slab one','audiowide','balsamiq sans','bree serif',
+ 'caveat brush','chakra petch','comfortaa','dosis','ibm plex mono',
+ 'lobster','pacifico','patrick hand','quicksand','righteous',
+ 'saira condensed','shantell sans','space mono','spectral','yeseva one'];
+export const fontScenes=[0,1,2,3,4,5,6,2,3,4,5,3,1,3,2,0,0,4,4,1,3,2,3,5,5,2,4,0,3,1,
+ 0,3,3,5,0,5,3,2,4,4,5,5,5,4,2,3,5,4,1,0];
+const aliases=['dmserifdisplay','cormorant','fraunces','barlowcondensed','manrope','caveat','fred'];
+export const fontFamilies=lettering.map((name,i)=>aliases[i]||name.replaceAll(' ','-'));
 const clamp=(x,low,high)=>Math.min(high,Math.max(low,x));
 
 export function readTags(file){
@@ -258,27 +265,36 @@ export function safeFocus(data,width,height,fraction,horizontal){
  const size=horizontal?width:height, span=Math.floor(size*fraction);
  if(span<12)return null;
  const energy=new Float64Array(size);
+ let opaque=true;
  for(let y=1;y<height;y++)for(let x=1;x<width;x++){
    const k=4*(y*width+x);
+   if(data[k+3]<255)opaque=false;
    let delta=0;
    for(let c=k;c<k+3;c++){
      delta=Math.max(delta,Math.abs(data[c]-data[c-4]),Math.abs(data[c]-data[c-width*4]));
    }
-   energy[horizontal?x:y]+=Math.max(0,delta-12);
+   // Emphasize outlines over film grain or compression noise.
+   energy[horizontal?x:y]+=Math.max(0,delta-10)**2;
  }
- const total=energy.reduce((a,b)=>a+b,0);
- if(total<size*8)return null;
+ const mean=energy.reduce((a,b)=>a+b,0)/size;
+ if(!mean)return opaque?[.5,.5]:null;
+ // Remove only a limited amount of texture common to the whole sleeve.
+ // A densely patterned image should still resist a deep crop.
+ const baseline=Math.min(mean*.4,energy.slice().sort()[Math.floor(size*.3)]);
+ const sums=new Float64Array(size+1);
+ for(let i=0;i<size;i++)sums[i+1]=sums[i]+Math.max(0,energy[i]-baseline);
+ const total=sums[size];
  const pad=Math.ceil(span*.035);
  let retained=-1,center=.5;
  for(let i=0;i+span<=size;i++){
-   let score=0;
-   for(let j=i+(i?pad:0);j<i+span-(i+span<size?pad:0);j++)score+=energy[j];
+   const score=sums[i+span-(i+span<size?pad:0)]-sums[i+(i?pad:0)];
    const focus=(i+span/2)/size;
    if(score>retained||(score===retained&&Math.abs(focus-.5)<Math.abs(center-.5))){
      retained=score;center=focus;
    }
  }
- if(retained<total*.965)return null;
+ const required=fraction>=.8?.85:.92;
+ if(retained<total*required)return null;
  return horizontal?[center,.5]:[.5,center];
 }
 function automaticFrame(img,w,h){
@@ -286,8 +302,8 @@ function automaticFrame(img,w,h){
  const scale=Math.min(1,240/Math.max(sw,sh));
  const ratio=sw/sh,screen=w/h;
  const fraction=Math.min(screen/ratio,ratio/screen);
- if(fraction>=.975)return [.5,.5];
- if(sw<w*.65||sh<h*.65)return null;
+ if(fraction>=.95)return [.5,.5];
+ if(Math.min(sw,sh)<180||Math.max(w/sw,h/sh)>2.5)return null;
  const sample=document.createElement('canvas');
  sample.width=Math.max(1,Math.round(sw*scale));
  sample.height=Math.max(1,Math.round(sh*scale));
@@ -381,7 +397,7 @@ function backdrop(canvas,img,w,h,rect,onPalette){
 
 export function showArt(img,track,audio,reduce,onPalette){
  const sleeve=img.parentElement, panel=sleeve.parentElement;
- const variant=track.portrait&&panel.clientHeight>panel.clientWidth;
+ const variant=!track.manualFocus&&track.layout!=='centered'&&track.portrait&&panel.clientHeight>panel.clientWidth;
  const sources=[...new Set([variant&&track.portrait,track.cover,track.backupCover,track.thumb].filter(Boolean))];
  const art=sources[0];
  panel.classList.toggle('noArtwork',!art);
@@ -399,7 +415,10 @@ export function showArt(img,track,audio,reduce,onPalette){
    if(mode==='currents'&&w>h)mode='centered';
    if(!mode||(mode==='sky'&&!(w<h&&ratio<.9))){
      let safe=null;
-     try{safe=automaticFrame(img,w,h)}catch{} // Cross-origin pixels may be unavailable.
+     try{safe=automaticFrame(img,w,h)}catch{
+       // WebKit can block pixel reads even for a bundled portrait.
+       if(variant&&source===track.portrait&&!shouldCenter(w,h,ratio))safe=focus;
+     }
      if(!safe&&variant&&source===track.portrait&&track.cover&&source!==track.cover){
        // A tall frame that still won't fit is less useful than the original.
        retry=null;load();return;

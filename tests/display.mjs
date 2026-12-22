@@ -49,6 +49,23 @@ assert.ok(safeFocus(sample([[7,27]]),100,100,.46,true)[0]<.35);
 assert.equal(safeFocus(sample([[7,27],[75,90]]),100,100,.46,true),null);
 assert.equal(safeFocus(sample([[40,60]]),100,100,.46,false),null);
 assert.equal(safeFocus(sample([]),100,100,.46,false),null);
+// Fine texture shouldn't hide the only subject. Keep a wide composition intact.
+function textured(blocks){
+ const pixels=sample(blocks);
+ for(let i=0;i<pixels.length;i+=4){
+   if(!pixels[i])pixels[i]=(i/4*13)%27;
+   pixels[i+3]=255;
+ }
+ return pixels;
+}
+assert.ok(safeFocus(textured([[67,85]]),100,100,.46,true)[0]>.65);
+assert.equal(safeFocus(textured([[8,26],[67,85]]),100,100,.46,true),null);
+const gradient=sample([]);
+for(let i=0;i<10000;i++){
+ gradient[4*i]=Math.floor(i/100)*2;
+ gradient[4*i+3]=255;
+}
+assert.deepEqual(safeFocus(gradient,100,100,.46,false),[.5,.5]);
 const {genres,styleFor,observe,clearStyle}=await import('../public/taste.js');
 assert.equal(genres('Rock, indie  rock, R&B, rock'),'rock, indie rock, r&b');
 for(const invalid of [' ', '🎨','<tag>', 'a'.repeat(33)])assert.throws(()=>genres(invalid));

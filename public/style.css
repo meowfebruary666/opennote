@@ -383,6 +383,66 @@ small,.hint,.links{color:var(--dim);font-size:14px;line-height:1.45}
 #lyrics[data-font="28"]{--type:archivo-narrow;--size:1.04;--weight:640;--height:1.13}
 @font-face{font-family:raleway;src:url(fonts/raleway.woff2) format('woff2');font-weight:100 900;font-display:swap}
 #lyrics[data-font="29"]{--type:raleway;--size:0.91;--weight:700;--height:1.13}
+@font-face{font-family:abril-fatface;src:url(fonts/abril-fatface.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:abril-fatface;src:url(fonts/abril-fatface-ext.woff2) format('woff2');font-weight:400;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="30"]{--type:abril-fatface;--size:0.93;--weight:400;--height:1.17;font-synthesis:none}
+@font-face{font-family:alfa-slab-one;src:url(fonts/alfa-slab-one.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:alfa-slab-one;src:url(fonts/alfa-slab-one-ext.woff2) format('woff2');font-weight:400;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="31"]{--type:alfa-slab-one;--size:0.76;--weight:400;--height:1.17;font-synthesis:none}
+@font-face{font-family:audiowide;src:url(fonts/audiowide.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:audiowide;src:url(fonts/audiowide-ext.woff2) format('woff2');font-weight:400;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="32"]{--type:audiowide;--size:0.76;--weight:400;--height:1.17;font-synthesis:none}
+@font-face{font-family:balsamiq-sans;src:url(fonts/balsamiq-sans.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:balsamiq-sans;src:url(fonts/balsamiq-sans-ext.woff2) format('woff2');font-weight:700;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="33"]{--type:balsamiq-sans;--size:0.91;--weight:700;--height:1.17;font-synthesis:none}
+@font-face{font-family:bree-serif;src:url(fonts/bree-serif.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:bree-serif;src:url(fonts/bree-serif-ext.woff2) format('woff2');font-weight:400;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="34"]{--type:bree-serif;--size:0.96;--weight:400;--height:1.17;font-synthesis:none}
+@font-face{font-family:caveat-brush;src:url(fonts/caveat-brush.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:caveat-brush;src:url(fonts/caveat-brush-ext.woff2) format('woff2');font-weight:400;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="35"]{--type:caveat-brush;--size:1.02;--weight:400;--height:1.17;font-synthesis:none}
+@font-face{font-family:chakra-petch;src:url(fonts/chakra-petch.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:chakra-petch;src:url(fonts/chakra-petch-ext.woff2) format('woff2');font-weight:700;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="36"]{--type:chakra-petch;--size:0.9;--weight:700;--height:1.17;font-synthesis:none}
+@font-face{font-family:comfortaa;src:url(fonts/comfortaa.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:comfortaa;src:url(fonts/comfortaa-ext.woff2) format('woff2');font-weight:700;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="37"]{--type:comfortaa;--size:0.84;--weight:700;--height:1.17;font-synthesis:none}
+@font-face{font-family:dosis;src:url(fonts/dosis.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:dosis;src:url(fonts/dosis-ext.woff2) format('woff2');font-weight:700;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="38"]{--type:dosis;--size:1;--weight:700;--height:1.17;font-synthesis:none}
+@font-face{font-family:ibm-plex-mono;src:url(fonts/ibm-plex-mono.woff2) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:ibm-plex-mono;src:url(fonts/ibm-plex-mono-ext.woff2) format('woff2');font-weight:500;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="39"]{--type:ibm-plex-mono;--size:0.78;--weight:500;--height:1.17;font-synthesis:none}
+@font-face{font-family:lobster;src:url(fonts/lobster.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:lobster;src:url(fonts/lobster-ext.woff2) format('woff2');font-weight:400;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="40"]{--type:lobster;--size:0.98;--weight:400;--height:1.17;font-synthesis:none}
+@font-face{font-family:pacifico;src:url(fonts/pacifico.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:pacifico;src:url(fonts/pacifico-ext.woff2) format('woff2');font-weight:400;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="41"]{--type:pacifico;--size:0.85;--weight:400;--height:1.38;font-synthesis:none}
+@font-face{font-family:patrick-hand;src:url(fonts/patrick-hand.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:patrick-hand;src:url(fonts/patrick-hand-ext.woff2) format('woff2');font-weight:400;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="42"]{--type:patrick-hand;--size:1.06;--weight:400;--height:1.17;font-synthesis:none}
+@font-face{font-family:quicksand;src:url(fonts/quicksand.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:quicksand;src:url(fonts/quicksand-ext.woff2) format('woff2');font-weight:700;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="43"]{--type:quicksand;--size:0.91;--weight:700;--height:1.17;font-synthesis:none}
+@font-face{font-family:righteous;src:url(fonts/righteous.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:righteous;src:url(fonts/righteous-ext.woff2) format('woff2');font-weight:400;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="44"]{--type:righteous;--size:0.92;--weight:400;--height:1.17;font-synthesis:none}
+@font-face{font-family:saira-condensed;src:url(fonts/saira-condensed.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:saira-condensed;src:url(fonts/saira-condensed-ext.woff2) format('woff2');font-weight:700;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="45"]{--type:saira-condensed;--size:1.05;--weight:700;--height:1.17;font-synthesis:none}
+@font-face{font-family:shantell-sans;src:url(fonts/shantell-sans.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:shantell-sans;src:url(fonts/shantell-sans-ext.woff2) format('woff2');font-weight:600;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="46"]{--type:shantell-sans;--size:0.84;--weight:600;--height:1.17;font-synthesis:none}
+@font-face{font-family:space-mono;src:url(fonts/space-mono.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:space-mono;src:url(fonts/space-mono-ext.woff2) format('woff2');font-weight:700;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="47"]{--type:space-mono;--size:0.78;--weight:700;--height:1.17;font-synthesis:none}
+@font-face{font-family:spectral;src:url(fonts/spectral.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:spectral;src:url(fonts/spectral-ext.woff2) format('woff2');font-weight:600;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="48"]{--type:spectral;--size:0.92;--weight:600;--height:1.17;font-synthesis:none}
+@font-face{font-family:yeseva-one;src:url(fonts/yeseva-one.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:yeseva-one;src:url(fonts/yeseva-one-ext.woff2) format('woff2');font-weight:400;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#lyrics[data-font="49"]{--type:yeseva-one;--size:0.91;--weight:400;--height:1.17;font-synthesis:none}
 .noteHeading,.noteActions,.textMeta{display:flex;align-items:center;justify-content:space-between;gap:18px}
 .noteActions{justify-content:flex-start;flex-wrap:wrap;row-gap:0;color:var(--dim)}
 .noteVisibility{display:block;color:var(--dim);font-size:13px;font-weight:400;margin-top:5px}
@@ -583,3 +643,17 @@ body.viewingArtist{overflow:hidden}
 .personNote{padding-top:18px;margin-top:24px;border-top:1px solid var(--line)}
 .personNote button{display:flex;gap:10px;align-items:center;text-align:left;overflow-wrap:anywhere;margin-top:12px;font-weight:650}
 .personNote svg{width:18px;height:18px}
+
+.fontPreview{display:flex;gap:10px;align-items:center;margin:10px 0 18px;min-height:66px;border-radius:16px;background:#1d1d20}
+.fontPreview span{flex:1;min-width:0;text-align:center;font-size:23px;line-height:1.4;padding:6px 0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-synthesis:none}
+.fontPreview button{display:grid;place-items:center;width:42px;min-height:54px;align-self:stretch}
+.fontPreview svg{width:20px;transform:rotate(90deg)}
+.fontPreview button:last-child svg{transform:rotate(-90deg)}
+
+bio-video{display:block;position:relative;width:min(100%,260px);aspect-ratio:1;margin:16px auto 20px;overflow:hidden;border-radius:18px;background:#161619}
+bio-video video{display:block;width:100%;height:100%;object-fit:contain}
+bio-video button{position:absolute;bottom:2px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%}
+bio-video button:before{content:'';position:absolute;inset:5px;background:#141416ba;border:1px solid #ffffff26;border-radius:50%}
+bio-video button svg{width:17px;height:17px;position:relative}
+bio-video .clipPlay{left:2px}
+bio-video .clipSound{right:2px}

@@ -76,18 +76,50 @@ with sync_playwright() as pw:
  p=browser()
  # Load the actual faces used in the lyric box, including manual choices.
  assert p.evaluate("""async ()=>{
-   const {lettering}=await import('./artwork.js');
+   const {lettering,fontFamilies}=await import('./artwork.js');
    const el=document.querySelector('#lyrics'),h=el.querySelector('h2');
    const families=new Set();
    for(let i=0;i<lettering.length;i++){
      el.dataset.font=i;
      const family=getComputedStyle(h).fontFamily.split(',')[0];
+     if(family!==fontFamilies[i])throw Error('preview mismatch '+family);
      const loaded=await document.fonts.load('32px '+family,'songs');
+     if(i>=30&&!(await document.fonts.load('32px '+family,'őű')).length)throw Error('missing accents '+family);
      if(!loaded.length)throw Error('missing font '+family);
      families.add(family);
    }
    return families.size;
- }""")==30
+ }""")==50
+ # Render uncurated covers through the same image loader and framing as the player.
+ assert p.evaluate("""async ()=>{
+   const {showArt}=await import('./artwork.js');
+   const panel=document.createElement('div');
+   panel.style.cssText='position:fixed;width:390px;height:844px;visibility:hidden';
+   panel.innerHTML='<div><canvas></canvas><img></div>';
+   document.body.append(panel);
+   const img=panel.querySelector('img'),cover=document.createElement('canvas');
+   cover.width=cover.height=512;
+   const ctx=cover.getContext('2d');
+   ctx.fillStyle='#211c33';
+   ctx.fillRect(0,0,512,512);
+   ctx.fillStyle='white';
+   async function frame(extra={}){
+     const stop=showArt(img,{cover:cover.toDataURL(),...extra},null,true);
+     await img.decode();
+     await new Promise(requestAnimationFrame);
+     const result=[panel.dataset.layout,img.clientHeight,parseInt(img.style.left)];
+     stop();
+     return result;
+   }
+   ctx.fillRect(355,125,108,185);
+   const [layout,height,x]=await frame();
+   ctx.fillRect(32,135,80,180);
+   const [wide,side]=await frame();
+   const [manual,full]=await frame({manualFocus:true,focus:[.5,.5]});
+   panel.remove();
+   return layout==='full' && height===844 && x+355*844/512>=0 && x+463*844/512<=390 &&
+     wide==='centered' && side===390 && manual==='full' && full===844;
+ }""")
  assert p.locator('.note').count()==0
  p.click('#homeText')
  p.fill('#noteText','Hello <i>music</i> 🎵')

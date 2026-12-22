@@ -1,10 +1,6 @@
 import {icon} from './icons.js';
-import {showArt,thumbnail,matchFont,variation} from './artwork.js';
+import {showArt,thumbnail,matchFont,variation,fontFamilies,preferredFont} from './artwork.js';
 
-const fonts=['dmserifdisplay','cormorant','fraunces','barlowcondensed','manrope','caveat','fred',
- 'playfair-display','space-grotesk','outfit','dancing-script','syne','literata','exo-2','rubik','lora',
- 'bitter','figtree','sora','crimson-pro','yanone-kaffeesatz','urbanist','teko','vollkorn','josefin-sans',
- 'unbounded','plus-jakarta-sans','libre-franklin','archivo-narrow','raleway'];
 const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const albumLink=(country,type,id)=>'https://music.apple.com/'+country+'/'+type+'/'+id;
 
@@ -16,7 +12,7 @@ export function artistFont(artist,track,palette={}){
  if(/jazz|classical|soul|r&b/.test(genre))return 'playfair-display';
  if(/country|folk|singer/.test(genre))return 'fraunces';
  if(/electronic|dance/.test(genre))return 'syne';
- return fonts[matchFont({...track,artist:artist.name,palette})]||'dm';
+ return fontFamilies[matchFont({...track,artist:artist.name,palette})]||'dm';
 }
 
 export function openArtist(artist,{request,openPlayer,onClose,initial=[]}){
@@ -117,7 +113,7 @@ export function openArtist(artist,{request,openPlayer,onClose,initial=[]}){
    queue=items;current=track;
    const label=info.querySelector('strong');
    label.textContent=track.title;
-   label.style.fontFamily=track.episode?'dm':(fonts[matchFont(track)]||'dm')+',dm,sans-serif';
+   label.style.fontFamily=track.episode?'dm':(fontFamilies[preferredFont(track)??matchFont(track)]||'dm')+',dm,sans-serif';
    label.style.letterSpacing=variation(track).spacing+'em';
    info.querySelector('small').textContent=track.episode?track.artist:track.album;
    const image=info.querySelector('img');

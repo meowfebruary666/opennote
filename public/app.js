@@ -1,3 +1,5 @@
+import {bioVideo} from './bio-video.js';
+import {fontPreview} from './font-preview.js';
 import {crabBurst,crabCue} from './crabs.js';
 import {musicSearch,artistRows} from './music-search.js';
 import {openArtist} from './artist-page.js';
@@ -831,6 +833,7 @@ function lyricSheet(){
  };
  fontLabel.append(select);
  $('#lyricActions').after(fontLabel);
+ fontPreview(select,()=>track.title,()=>Number($('#lyrics').dataset.auto));
  function action(label,fn){
   const button=document.createElement('button');button.textContent=label;
   button.onclick=fn;$('#lyricActions').append(button);
@@ -1077,14 +1080,16 @@ async function friendAction(name,action,live=false){
 }
 function friendProfile(user){
  if(user.status!=='friend')return;
- modal('<div class="personView"><span class="face"></span><h2></h2><small></small><p class="about"></p></div>');
+ if(!$('.personView'))modal('<div class="personView"><span class="face"></span><h2></h2><small></small><p class="about"></p></div>');
  const box=$('.personView');
+ box.querySelector('.personNote')?.remove();
  const name=user.display||user.name;
  face(box.querySelector('.face'),name);
  box.querySelector('h2').textContent=name;
  marks(box.querySelector('h2'),user.badges);
  box.querySelector('small').textContent='@'+user.name;
  box.querySelector('.about').textContent=user.bio||(standalone&&!user.live?'saved invite · add by username for a live profile':'no bio yet');
+ bioVideo(box.querySelector('.about'),user.bio);
  if(user.noteText||user.apple||user.appleId){
    const note=document.createElement('div');
    note.className='personNote';
@@ -1317,7 +1322,10 @@ function editProfile(section){
    $('#display').value=me.display||'';
    const bio=$('#bio');
    bio.value=me.bio||'';
-   bio.oninput=()=>$('#bioCount').textContent=bio.value.length+'/160';
+   bio.oninput=()=>{
+     $('#bioCount').textContent=bio.value.length+'/160';
+     bioVideo($('#bioCount').parentElement,bio.value);
+   };
    bio.oninput();
    if(canShare){
      const toggle=$('#shareBio');
@@ -1394,8 +1402,11 @@ function editSong(existing){
   draft.focus=[x,y].map(n=>Math.max(0,Math.min(1,n)));
   dot.style.left=draft.focus[0]*100+'%';dot.style.top=draft.focus[1]*100+'%';
  }
+ const recommended=()=>matchFont({...draft,artist:by.value,title:title.value,bpm:Number(tempo.value),fixedFont:false});
+ const previewFont=fontPreview(font,()=>title.value,recommended);
  function recommend(){
-  font.options[0].textContent='automatic · '+lettering[matchFont({...draft,artist:by.value,title:title.value,bpm:Number(tempo.value),fixedFont:false})];
+  font.options[0].textContent='automatic · '+lettering[recommended()];
+  previewFont();
  }
  function display(){
   form.querySelector('#framing').hidden=!draft.cover;

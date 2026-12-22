@@ -77,6 +77,7 @@
     WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
     [config.userContentController addScriptMessageHandlerWithReply:[[AppleCatalog alloc] init]
         contentWorld:[WKContentWorld pageWorld] name:@"apple"];
+    config.allowsInlineMediaPlayback = 1;
     config.mediaTypesRequiringUserActionForPlayback = 0;
     self.browser = [[WKWebView alloc] initWithFrame:self.window.bounds configuration:config];
     self.browser.navigationDelegate = self;

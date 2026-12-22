@@ -35,6 +35,7 @@ __attribute__((objc_root_class))
 - (void)makeKeyAndVisible;
 @end
 @interface WKWebViewConfiguration : NSObject
+@property(nonatomic) BOOL allowsInlineMediaPlayback;
 @property(nonatomic) unsigned long mediaTypesRequiringUserActionForPlayback;
 @end
 @interface WKWebView : UIView

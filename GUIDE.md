@@ -16,6 +16,8 @@ on mobile, an existing encrypted @siberia profile at the first launch of 1.3.0 g
 
 tap profile, then choose profile to change your photo, display name and bio. bios are private by default. after enabling username requests you can turn on share my bio and save. this shares your bio and display name with accepted friends. your photo stays on this device. tap a friend’s name or avatar on home or in friends to view their profile. tap a song to play it.
 
+set your entire bio to “there’s nothing” to play a looping video below it. a straight apostrophe works too. tap the speaker for sound. changing your bio removes the clip. friends can see it only when you share your bio.
+
 settings → privacy settings controls note and bio sharing separately. settings → sign in options lets you turn off stay signed in on mobile or log out. remember your password before turning off automatic sign in. deleting an account requires confirmation.
 
 ## friends on mobile
@@ -125,9 +127,9 @@ if the match is uncertain, open the lyrics menu, search for words you hear and t
 
 imports use embedded lyrics. you can paste lyrics, add an lrc file or enable find missing lyrics for that track. online searches send song details to the providers. audio files stay on the device.
 
-use song font in the lyrics menu to override automatic lettering. opennote mixes 30 bundled font families with per-track weight, spacing and line height. choices stay on this device.
+use song font in the lyrics menu to override automatic lettering. preview any of the 50 bundled fonts with the arrows in the player or import editor. opennote combines the font with per-track weight, spacing and line height. choices stay on this device.
 
-local audio files can be up to 40 mb. embedded artwork, tempo and track tags are read on the device. add a jpeg, png or webp cover up to 12 mb. use note → edit to choose the focal point and typeface. portrait lookup sends the artist and album or song title to apple. the player checks for a portrait frame, then estimates how much detail would be lost in a fullscreen crop. when the fit is uncertain it centers the complete cover. a manual focus point overrides automatic framing.
+local audio files can be up to 40 mb. embedded artwork, tempo and track tags are read on the device. add a jpeg, png or webp cover up to 12 mb. use note → edit to choose the focal point and typeface. portrait lookup sends the artist and album or song title to apple. the player checks for a portrait frame, then estimates how much detail would be lost in a fullscreen crop. it can shift a fullscreen crop to keep an off-center subject in view. when important detail spans both edges it centers the complete cover. a manual focus point overrides automatic framing.
 
 ## tests and assets
 
