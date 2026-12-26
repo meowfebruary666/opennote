@@ -1,4 +1,5 @@
 import {icon} from './icons.js';
+import {isCastSong} from './cast.js';
 
 // Estimate a release only when the timing file omits it.
 export function vocalEnd(line,next){
@@ -35,6 +36,11 @@ export function originalLyrics(key){
 }
 
 export function clipStart(track,length=track.duration){
+ // A saved choice, including an explicit zero, takes priority over the default.
+ if((track.noteStart==null||track.selected===false)&&isCastSong(track)&&length>15){
+   const offset=track.preview?track.previewStart:0;
+   return offset>=0&&offset<=15?15-offset:15;
+ }
  const start=Number(track.noteStart);
  return Number.isFinite(start)&&start>0&&start<length?start:0;
 }
@@ -42,7 +48,7 @@ const clock=t=>Math.floor(t/60)+':'+(t%60).toFixed(1).padStart(4,'0');
 export function setupPicker(audio,button,startAudio){
  const panel=document.createElement('div');
  panel.id='clipPicker';panel.hidden=true;
- panel.innerHTML='<label for="clipStart">start at <output></output></label><input id="clipStart" type="range" min="0" step="0.1"><div><button class="listen">listen</button><button class="cancel">cancel</button><button class="confirm">save note</button></div>';
+ panel.innerHTML='<label for="clipStart"><span>start at</span><output></output></label><input id="clipStart" type="range" min="0" step="0.1"><div><button class="listen">listen</button><button class="cancel">cancel</button><button class="confirm">save note</button></div>';
  button.parentElement.append(panel);
  const slider=panel.querySelector('input'),label=panel.querySelector('output');
  const listen=panel.querySelector('.listen'),confirm=panel.querySelector('.confirm');
@@ -67,6 +73,7 @@ export function setupPicker(audio,button,startAudio){
  function hide(){visible(false);track=commit=null}
  function open(song,save){
    track=song;commit=save;
+   panel.querySelector('label span').textContent=song.preview&&isCastSong(song)?'preview start':'start at';
    before=audio.currentTime;wasPlaying=!audio.paused;
    visible(true);bounds();
    slider.value=clipStart(song)||Math.min(before,+slider.max);

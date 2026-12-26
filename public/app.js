@@ -1,6 +1,7 @@
 import {bioVideo} from './bio-video.js';
 import {fontPreview} from './font-preview.js';
 import {crabBurst,crabCue} from './crabs.js';
+import {castPhotos,isCastSong} from './cast.js';
 import {musicSearch,artistRows} from './music-search.js';
 import {openArtist} from './artist-page.js';
 import {artistMatch,cachedPreview} from './apple.js';
@@ -546,7 +547,7 @@ function playerArt(track){
    layout:edition.layout,focus:track.manualFocus?track.focus:edition.focus||track.focus};
 }
 async function resolveArt(track){
- if(track.customArt||track.portrait||matchingEdition(track)||editions.has(track))return;
+ if(isCastSong(track)||track.customArt||track.portrait||matchingEdition(track)||editions.has(track))return;
  let match=track;
  if(track.file){
   if(!(track.lookupArt||onlineArt())||track.artist==='local music')return;
@@ -566,9 +567,16 @@ async function resolveArt(track){
   drawPlayer();deviceInfo(track);
  }
 }
+let photos;
 function drawPlayer(){
  stopScene?.();
  const track=current;
+ if(isCastSong(track)){
+   photos=castPhotos(player);
+   stopScene=()=>{photos.close();photos=null};
+   tick();
+   return;
+ }
  const auto=track.preview&&songFont(track)===undefined;
  stopScene=showArt($('#world'),playerArt(track),audio,reduced.matches,auto?palette=>{
    if(current===track)applyLettering(matchFont({...track,palette},true));
@@ -724,8 +732,13 @@ function play(track,autoplay=true){
  if(autoplay)startAudio();
  resolveArt(track).catch(()=>{});
  if(!track.lines.length&&(track.preview||track.lookupLyrics))loadLyrics(track,playId);
+ else if(track.file&&!track.lines.length&&photos){
+   lyricState='find lyrics to sync pictures';
+   textMode();
+ }
 }
 function startAudio(){
+ if(audio.ended&&current&&isCastSong(current))audio.currentTime=clipStart(current,audio.duration);
  audio.play().catch(e=>{if(e.name!=='AbortError')toast('can’t play this audio. try another song.')});
 }
 function closePlayer(){
@@ -740,7 +753,7 @@ function closePlayer(){
  if(url.hash==='#exit-music')url.hash='';
  if(previews.some(t=>(t.slug||t.id)===url.searchParams.get('preview')))url.searchParams.delete('preview');
  if(url.href!==location.href)history.replaceState(null,'',url);
- stopScene?.();cancelAnimationFrame(animFrame);audio.pause();audio.removeAttribute('src');audio.load();
+ stopScene?.();stopScene=null;cancelAnimationFrame(animFrame);audio.pause();audio.removeAttribute('src');audio.load();
  if(mediaUrl)URL.revokeObjectURL(mediaUrl);
  mediaUrl=null;player.hidden=true;current=null;
  for(const el of all('header,main,footer'))el.inert=false;
@@ -839,7 +852,7 @@ function lyricSheet(){
   button.onclick=fn;$('#lyricActions').append(button);
  }
  if(track.preview&&caption){
-   action('replay clip',()=>{audio.currentTime=0;startAudio();dialog.close()});
+   action('replay clip',()=>{audio.currentTime=isCastSong(track)?clipStart(track):0;startAudio();dialog.close()});
    if(caption.offset==null&&!listening)action('match audio',()=>{matchAudio(track,playId);lyricSheet()});
  }
  if(rows.length){
@@ -855,7 +868,7 @@ function lyricSheet(){
   showLyrics=!showLyrics;textMode();tick();dialog.close();
  });
  if(!rows.length&&!caption?.instrumental&&!listening&&lyricState!=='finding lyrics…'){
-  if(track.file)$('#syncHint').textContent=lyricState||'search lrclib and genius by artist and title. your file stays here.';
+  if(track.file)$('#syncHint').textContent=(lyricState?lyricState+' · ':'')+'search lrclib and genius by artist and title. your file stays here.';
   action('find lyrics',()=>{loadLyrics(track,playId);lyricSheet()});
  }
  function link(label,url){
@@ -921,6 +934,7 @@ function tick(){
  const t=audio.currentTime,len=current.preview?current.duration:audio.duration||current.duration;
  const lines=displayLines;
  const n=activeLine(lines,t,len);
+ photos?.show(lines,len,t);
  if(lastLine!==n){
    $("#lyrics").scrollTop=0;
    lastLine=n;
@@ -1404,8 +1418,11 @@ function editSong(existing){
  }
  const recommended=()=>matchFont({...draft,artist:by.value,title:title.value,bpm:Number(tempo.value),fixedFont:false});
  const previewFont=fontPreview(font,()=>title.value,recommended);
+ const lyricHint=$('#lookupLyrics').closest('label').querySelector('small');
+ const defaultHint=lyricHint.textContent;
  function recommend(){
   font.options[0].textContent='automatic · '+lettering[recommended()];
+  lyricHint.textContent=(isCastSong({title:title.value,artist:by.value})?'enable this or add timed lyrics to switch character pictures. ':'')+defaultHint;
   previewFont();
  }
  function display(){

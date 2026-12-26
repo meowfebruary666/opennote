@@ -5,6 +5,7 @@ import os
 import shutil
 import tempfile
 import zipfile
+import wave
 
 from playwright.sync_api import sync_playwright, expect
 
@@ -75,6 +76,50 @@ def upgrade(page, url):
     page.click('#delete')
     page.click('#content .danger')
     expect(page.locator('#session .pill')).to_be_visible()
+
+
+def cast_song(page,url):
+    # The test recording is silent. Name cues here are unrelated to the song.
+    with tempfile.TemporaryDirectory() as folder:
+        silent=Path(folder)/'sample.wav'
+        with wave.open(str(silent),'wb') as stream:
+            stream.setparams((1,2,16000,0,'NONE',''))
+            stream.writeframes(bytes(16000*2*31))
+        page.goto(url)
+        page.click('[data-page=music]')
+        page.click('#import')
+        page.set_input_files('#file',silent)
+        expect(page.locator('#content .pill')).to_be_enabled()
+        page.fill('#name','Spongebob, Patrick, Squidward, Sandy (feat. roastfellow)')
+        page.fill('#by','Jack Caunter')
+        page.fill('#words','[00:00]gary\n[00:14]<00:14>patrick <00:17.65>neptune\n[00:21]sandy\n[00:24]plankton\n[00:27]spongebob')
+        page.click('#content .pill')
+        row=page.locator('.row',has_text='jack caunter')
+        row.locator('.use').click()
+        photo=page.locator('.castPhoto img')
+        expect(page.locator('#clipStart')).to_have_value('15')
+        expect(photo).to_have_attribute('alt','patrick')
+        expect(page.locator('#world')).to_be_hidden()
+        page.click('#clipPicker .cancel')
+        audio=page.locator('audio').first
+        audio.evaluate('a=>a.pause()')
+        assert 15<=audio.evaluate('a=>a.currentTime')<17.65
+        for t,name in [(22,'sandy'),(25,'plankton'),(28,'spongebob'),(17.72,'king neptune'),(1,'gary'),(16,'patrick')]:
+            audio.evaluate('(a,t)=>{a.currentTime=t}',t)
+            expect(photo).to_have_attribute('alt',name)
+            assert photo.evaluate('img=>img.decode().then(()=>img.naturalWidth>0)')
+        page.click('#use')
+        page.fill('#clipStart','1')
+        page.click('#clipPicker .confirm')
+        page.click('#featured .title')
+        expect(photo).to_have_attribute('alt','gary')
+        page.click('#close')
+        expect(photo).to_have_count(0)
+        page.click('[data-page=music]')
+        page.locator('.row',has_text='new person').first.locator('.songInfo').click()
+        expect(page.locator('#world')).to_be_visible()
+        expect(photo).to_have_count(0)
+        page.click('#close')
 
 
 def artist_page(page, ios, url):
@@ -314,6 +359,7 @@ def check(page, url, ios):
     expect(page.locator('#session .pill')).to_be_visible()
     assert not page.evaluate("localStorage.getItem('opennote-profile:listener')")
     artist_page(page, ios, url)
+    cast_song(page,url)
     assert not errors, errors
 
 
@@ -323,8 +369,14 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
             assert archive.testzip() is None
             archive.extractall(temp)
         ios = platform == 'ipa'
-        browser = pw.webkit.launch() if ios else pw.chromium.launch(executable_path=shutil.which('chromium'))
-        page = browser.new_page(viewport=dict(width=390, height=844), is_mobile=True, reduced_motion='reduce')
+        # WebKit private contexts cannot save imported audio blobs to IndexedDB.
+        settings = dict(viewport=dict(width=390, height=844), is_mobile=True, reduced_motion='reduce')
+        if ios:
+            browser = pw.webkit.launch_persistent_context(user_data_dir='', **settings)
+            page = browser.pages[0] if browser.pages else browser.new_page()
+        else:
+            browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
+            page = browser.new_page(**settings)
         page.set_default_timeout(6000)
         page.route('https://**', lambda route: route.abort())
         slug='Tame-impala-new-person-same-old-mistakes-lyrics'

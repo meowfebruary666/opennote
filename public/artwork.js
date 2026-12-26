@@ -1,3 +1,4 @@
+import {isCastSong} from './cast.js';
 import {crop} from './vendor/crop.js';
 
 export const lettering=['dm serif display','cormorant garamond','fraunces','barlow condensed','manrope','caveat','fredoka',
@@ -60,6 +61,7 @@ function songKey(track){
 }
 export function songFont(track){
  if(track.fixedFont)return track.font;
+ if(isCastSong(track))return 33;
  const key=songKey(track);
  if(/^daft punk(, .*?)?\/get lucky( \(feat\..*)?$/.test(key))return 5;
  return featuredFonts.get(key);

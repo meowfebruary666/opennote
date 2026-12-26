@@ -1,4 +1,5 @@
 import {icon} from './icons.js';
+import {clipStart} from './player.js';
 import {showArt,thumbnail,matchFont,variation,fontFamilies,preferredFont} from './artwork.js';
 
 const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
@@ -122,6 +123,8 @@ export function openArtist(artist,{request,openPlayer,onClose,initial=[]}){
    info.setAttribute('aria-label',track.episode?'pause or play episode':'open '+track.title);
    toggle.disabled=false;skip.disabled=items.length<2;
    audio.src=track.src;
+   const start=clipStart(track);
+   if(start)audio.currentTime=start;
    updateTime();controls();resume();
  }
  function move(step=1){

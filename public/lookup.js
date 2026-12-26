@@ -1,3 +1,5 @@
+import {isCastSong} from './cast.js';
+
 const clean=s=>s.normalize('NFKC').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();
 const simplify=s=>s.replace(/\s*[(\[]?(?:feat\.?|featuring|ft\.)\s+.+$/i,'')
  .replace(/\s*(?:[-–(\[]\s*)?(?:\d{4}\s+)?(?:remaster(?:ed)?|radio edit|explicit version|album version)(?:\s+\d{4})?[)\]]?$/i,'').trim();
@@ -44,6 +46,10 @@ export async function lookup(track,clip,request){
  const info=songInfo(track);
  const candidates=[];
  if(clip)candidates.push({recording:clip[0]});
+ // This release credits the featured artist in a separate field on Apple.
+ if(isCastSong(track)&&(!info.duration||Math.abs(info.duration-169)<=3)){
+   candidates.push({recording:23382845});
+ }
  if(info.artist&&info.title&&info.artist!=='local music'){
    candidates.push(info);
    const title=simplify(info.title);

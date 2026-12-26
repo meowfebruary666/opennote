@@ -657,3 +657,19 @@ bio-video button:before{content:'';position:absolute;inset:5px;background:#14141
 bio-video button svg{width:17px;height:17px;position:relative}
 bio-video .clipPlay{left:2px}
 bio-video .clipSound{right:2px}
+
+/* Static lyric photos */
+#player[data-layout="cast"]{animation:none}
+#player[data-layout="cast"] #sleeve{display:none}
+.castPhoto{position:absolute;inset:0;background-size:cover;background-position:center;pointer-events:none}
+.castPhoto:before{content:'';position:absolute;inset:-40px;background:inherit;filter:blur(30px) brightness(.66)}
+.castPhoto img{
+ position:absolute;top:56%;left:0;transform:translateY(-50%);width:100%;height:min(68%,130vw);
+ object-fit:cover;--fade:linear-gradient(transparent,#000 18%,#000 82%,transparent);
+ -webkit-mask-image:var(--fade);mask-image:var(--fade)
+}
+#player[data-layout="cast"] .veil{background:linear-gradient(#06081e9e,transparent 39%,transparent 71%,#090820c9)}
+@media(min-aspect-ratio:115/100){
+ .castPhoto img{top:0;transform:none;width:62%;height:100%;--fade:linear-gradient(90deg,#000 71%,transparent)}
+ #player[data-layout="cast"] .veil{background:linear-gradient(0deg,#060614b8,transparent 32%),linear-gradient(90deg,transparent 40%,#07082088)}
+}

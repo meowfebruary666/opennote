@@ -125,6 +125,8 @@ the speech recognizer runs only for previews without a known lyric match. the fi
 
 if the match is uncertain, open the lyrics menu, search for words you hear and tap the line as it starts. for plain previews only matched or tapped lines appear. timing is saved for that version of the preview on this device. use earlier or later to adjust by 0.25 seconds, or reset to clear the adjustment on this device. enhanced lrc files support word timestamps and offset tags. plain imported lyrics use approximate timing.
 
+jack caunter’s “spongebob, patrick, squidward, sandy” shows character pictures in place of its cover. the default start is 0:15 on an imported track. the preview picker uses time within apple’s clip. a saved note start overrides the default. for an import, enable find missing lyrics or supply a timed lyric file. pictures use the word timing when available and estimate name positions between line timestamps otherwise.
+
 imports use embedded lyrics. you can paste lyrics, add an lrc file or enable find missing lyrics for that track. online searches send song details to the providers. audio files stay on the device.
 
 use song font in the lyrics menu to override automatic lettering. preview any of the 50 bundled fonts with the arrows in the player or import editor. opennote combines the font with per-track weight, spacing and line height. choices stay on this device.
