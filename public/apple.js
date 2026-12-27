@@ -33,7 +33,6 @@ function normalize(item,country){
    store:'https://music.apple.com/'+country+'/album/'+albumId+'?i='+appleId};
 }
 
-// Validate cached previews just like new catalog results.
 export function cachedPreview(track){
  if(!track)return null;
  const country=regionCode(track.country)?track.country:track.store?.match(/^https:\/\/music\.apple\.com\/([a-z]{2})\//)?.[1]||'us';

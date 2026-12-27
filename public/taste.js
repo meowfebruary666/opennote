@@ -90,7 +90,7 @@ export function styleEditor(section,p,modal,save){
  section.append(row);
 }
 
-export function welcome(signup,login,online){
+export function welcome(signup,login){
  if(document.querySelector('#welcome'))return;
  const view=document.createElement('section');
  view.id='welcome';
@@ -98,10 +98,6 @@ export function welcome(signup,login,online){
  view.querySelector('.pill').onclick=signup;
  view.querySelector('.secondary').onclick=login;
  view.querySelector('.guest').onclick=enter;
- if(online){
-   const link=online();link.className='cloudLink';
-   view.querySelector('.secondary').after(link);
- }
  document.body.prepend(view);
  view.tabIndex=-1;view.focus({preventScroll:true});
 }

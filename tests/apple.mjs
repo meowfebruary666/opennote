@@ -49,7 +49,6 @@ const partial=await appleCatalog('krúbi',async path=>{
 assert.equal(partial.length,1);
 await assert.rejects(appleCatalog('https://music.apple.com.invalid/hu/artist/123',search));
 await assert.rejects(appleCatalog('artist',async()=>{throw Error('offline')}),/offline/);
-console.log('hungarian artist search, duplicate filtering, links and fallback passed');
 const artists=await appleArtists('belga',async path=>{
  const p=new URLSearchParams(path.split('?')[1]);
  assert.equal(p.get('entity'),'musicArtist');
@@ -68,7 +67,6 @@ const region=await appleCatalog('title',async path=>{
  return {results:[song(55)]};
 },'de');
 assert.equal(region[0].appleId,55);
-console.log('artist names, region selection and local preview cache passed');
 
 const [kubik]=await appleArtists('Lil Kubik a Creeper',()=>assert.fail('expected a direct artist match'));
 assert.equal(kubik.artistId,1466296494);
@@ -98,4 +96,3 @@ const podcasts=await episodes(kubik,async path=>{
   {...episode,trackId:5,previewUrl:'https://host@anchor.fm/a'}]};
 });
 assert.deepEqual(podcasts.map(e=>[e.id,e.duration]),[['episode-1000631183559',72]]);
-console.log('artist lookups, release types and episode filtering passed');

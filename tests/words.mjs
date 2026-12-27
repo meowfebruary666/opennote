@@ -96,4 +96,3 @@ ctrl.abort();
 await syncWords(track,canceled,()=>assert.fail(),ctrl.signal);
 assert.equal(line.words,undefined);
 globalThis.fetch=original;
-console.log('audio-dependent word timing, silence, alternate editions, imports and cancellation passed');

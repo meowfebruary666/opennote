@@ -37,4 +37,3 @@ const caption=await fetchCaption({...apple,previewStart:5},async (path,q)=>{
 });
 const [line]=timedLines(caption.lines,caption.offset,30);
 assert.equal(pictureCues(line,21)[1].at,20.81-5);
-console.log('character matching, preview alignment and start selection passed');

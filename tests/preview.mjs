@@ -67,7 +67,6 @@ for(const [id,asset] of [[1669073758,'11031544390201759487'],[1790783621,'174088
  }
  for(const t of [0,11.5,24.5])assert.ok(!visible.some(l=>l.time<=t&&l.end>t));
 }
-console.log('preview positioning, invalid and ambiguous cuts, silence and both chewing glass clips passed');
 
 import {recording} from '../public/recordings.js';
 import {matchCut} from '../public/alignment.js';
@@ -89,7 +88,6 @@ assert.equal(matchCut(lines,[45,301],words.slice(0,2)),null);
 const reprise=lines.map(l=>({...l,time:l.time+256}));
 assert.equal(matchCut([...lines,...reprise],[45,301],words),null);
 assert.equal(matchCut(reprise,[45,301],words).offset,301);
-console.log('bloodhail, alternate cuts and ambiguous chorus checks passed');
 
 import {activeLine} from '../public/player.js';
 import {separateVocals} from '../public/recordings.js';

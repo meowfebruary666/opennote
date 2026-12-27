@@ -19,8 +19,7 @@ export function crabCue(track,line,next){
  return {index,at,until:Math.min(at+.92,end)};
 }
 
-// Drive the flight from the audio clock so pauses, seeks and timing edits
-// move the burst and the word together.
+// Use the audio clock so the burst follows seeks and pauses.
 export function crabBurst(player){
  let layer,particles,anchor,still;
  function clear(){

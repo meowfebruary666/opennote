@@ -108,7 +108,6 @@ try{
  globalThis.fetch=async()=>Response.json({id:9,syncedLyrics:'sample'});
  assert.equal((await call('b','lyrics',{recording:9})).lyrics.text,'sample');
 }finally{globalThis.fetch=fetchOriginal}
-console.log('migration, account isolation, sharing, stale saves, input limits, headers and music service checks passed');
 
 const deviceA=(await call('b','me')).me;
 const deviceB=(await call('b','me')).me;
@@ -150,7 +149,6 @@ try{
  await call('b','delete',{});
  assert.equal(db.prepare('SELECT count(*) n FROM verification').get().n,0);
 }finally{globalThis.fetch=fetchOriginal}
-console.log('cross-device reads, conflict protection and verification tests passed');
 
 env.OPENNOTE_OWNER_EMAIL='operator@example.invalid';
 const header={'oai-authenticated-user-email':'operator@example.invalid'};
@@ -173,7 +171,6 @@ await call('operator','settings',{revision:0,genres:' Rock , jazz, rock '});
 assert.equal((await call('operator','me')).me.genres,'rock, jazz');
 await call('operator','delete',{});
 await call('outsider','auth',reserve,403);
-console.log('reserved identity, badge permissions and genre changes passed');
 await call('b','friends',{action:'invite',name:'user3'});
 await call('operator','auth',reserve,200,header);
 await call('operator','badges',badge);
@@ -182,7 +179,6 @@ await call('c','friends',{action:'accept',name:'user2'});
 const friend=(await call('c','notes'))[0];
 assert.equal(friend.badges[0].label,'early bird');
 assert.ok(!('genres' in friend)&&!('role' in friend));
-console.log('badge and taste visibility passed');
 const selectionRevision=(await call('b','me')).me.revision;
 await call('b','settings',{revision:selectionRevision,appleId:1234,noteStart:30},400);
 await call('b','settings',{revision:selectionRevision,appleId:1234,noteStart:7.5,sharing:true});

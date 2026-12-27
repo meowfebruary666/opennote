@@ -187,8 +187,7 @@ export function thumbnail(container,track){
  assignImage(img,track.thumb||track.cover);
  container.prepend(img);
 }
-// Crop at most a fifth of an uncurated sleeve. A focal point chosen in
-// the editor or a purpose-built composition can explicitly opt into fill.
+// Limit automatic crops to 20% unless the user or a custom layout sets the framing.
 function shouldCenter(w,h,ratio,layout){
  if(layout==='centered')return true;
  if(layout==='currents'||layout==='photo'||(layout==='sky'&&w<h&&ratio<.9))return false;
@@ -211,7 +210,6 @@ export function framing(w,h,ratio,focus,layout){
  };
 }
 
-// Sample contrast under the lyric area.
 function contrast(img,rect,w,h,onPalette){
  const sample=document.createElement('canvas');
  sample.width=sample.height=64;
@@ -225,16 +223,14 @@ function contrast(img,rect,w,h,onPalette){
  return inspectPalette(sample).light>.68;
 }
 
-// Some sleeves have key subjects on both edges. Compose these editions at
-// display resolution so the artwork can respond to different phone sizes.
+// Compose at screen size to preserve subjects on both edges.
 function portraitScene(stage,img,w,h){
  const scale=Math.min(devicePixelRatio,2,2048/h);
  const W=stage.width=Math.round(w*scale),H=stage.height=Math.round(h*scale);
  const ctx=stage.getContext('2d');
  const sw=img.naturalWidth,sh=img.naturalHeight;
  ctx.imageSmoothingQuality='high';
- // Fit the two diagonal subjects, then carry the sky and foreground
- // through the safe areas. No part of the second illustration is lost.
+ // Extend the background into the safe areas.
  const ih=Math.round(W*sh/sw);
  if(ih>=H)return;
  const y=Math.round((H-ih)*.52);
@@ -242,7 +238,6 @@ function portraitScene(stage,img,w,h){
  ctx.drawImage(img,0,sh*.976,sw,sh*.024,0,y+ih-1,W,H-y-ih+1);
  ctx.drawImage(img,0,y,W,ih);
  const fade=[y/H,(y+.09*W)/H,(y+ih-.12*W)/H,(y+ih)/H];
- // Add depth of field behind the captions without leaving a hard edge.
  let soft=stage;
  const minWidth=9;
  while(soft.width>minWidth){
@@ -260,9 +255,7 @@ function portraitScene(stage,img,w,h){
  stage.hidden=false;
 }
 
-// Scan along the axis that would be clipped. Find the window retaining
-// the most visible edges, including a safety margin for the breathing motion.
-// Blank borders are expendable. Lettering or subjects near both edges aren't.
+// Favor crops that preserve outlines and leave room for motion.
 export function safeFocus(data,width,height,fraction,horizontal){
  const size=horizontal?width:height, span=Math.floor(size*fraction);
  if(span<12)return null;
@@ -280,8 +273,7 @@ export function safeFocus(data,width,height,fraction,horizontal){
  }
  const mean=energy.reduce((a,b)=>a+b,0)/size;
  if(!mean)return opaque?[.5,.5]:null;
- // Remove only a limited amount of texture common to the whole sleeve.
- // A densely patterned image should still resist a deep crop.
+ // Limit noise removal to preserve dense patterns.
  const baseline=Math.min(mean*.4,energy.slice().sort()[Math.floor(size*.3)]);
  const sums=new Float64Array(size+1);
  for(let i=0;i<size;i++)sums[i+1]=sums[i]+Math.max(0,energy[i]-baseline);
@@ -347,8 +339,7 @@ function backdrop(canvas,img,w,h,rect,onPalette){
  const buf=ctx.createImageData(cw,ch);
  const {left,top,width,height}=rect;
  const minSide=Math.min(width,height);
- // On text-heavy sleeves the glyphs can run right up to the edge.
- // Detect strong contrast there and switch to a very short inside fade.
+ // Shorten the fade to keep lettering near the edge legible.
  function edgeDetail(start){
    const {data,size}=pyramid[0];
    let delta=0;
@@ -371,7 +362,6 @@ function backdrop(canvas,img,w,h,rect,onPalette){
      const dx=Math.max(softLeft?left-x:-Infinity,softRight?x-left-width:-Infinity);
      const dist=Math.max(dx,dy);
      if(dist < -pad)continue;
-     // Increase blur with distance from the cover edge.
      const edge=clamp((dist+pad)/minSide,0,.8);
      const outside=Math.max(0,dist/minSide);
      const softness=detailed ? Math.min(1,edge/.03)*3.7+outside*12 : Math.log2(1+edge*edge*235+outside*65);
@@ -436,8 +426,7 @@ export function showArt(img,track,audio,reduce,onPalette){
    stage.hidden=true;
    const {left,top,width,height}=rect;
    Object.assign(img.style,{left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
-   // WebKit can display an image even when it disallows pixel reads.
-   // Keep the original visible if a canvas or palette operation fails.
+   // WebKit can display the original even when canvas reads fail.
    try{
      if(rect.centered){
        const light=backdrop(stage,img,w,h,rect,onPalette);

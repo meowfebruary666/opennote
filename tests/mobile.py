@@ -1,7 +1,6 @@
 """Run after building both archives. Requires Playwright WebKit and Chromium."""
 from pathlib import Path
 import json
-import os
 import shutil
 import tempfile
 import zipfile

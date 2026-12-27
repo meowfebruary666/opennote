@@ -59,7 +59,6 @@ export async function library(method,key,data){
  }finally{db.close()}
 }
 
-// Stream Apple Music previews only when selected.
 export const radiohead = {
   id:'exit-music',appleId:1097861833,albumId:1097861387,title:'exit music (for a film)',artist:'radiohead',album:'ok computer',genre:'alternative',
   cover:'covers/ok-computer.jpg',portrait:'covers/ok-computer-portrait.png',focus:[.5,.49],scene:4,font:4,bpm:75,

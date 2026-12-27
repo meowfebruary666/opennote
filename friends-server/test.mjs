@@ -58,4 +58,3 @@ await a('friends',{name:'bob',action:'invite'});
 await a('delete',{});
 assert.deepEqual(await b('notes'),[]);
 await a('notes',undefined,401);
-console.log('mobile sharing, access control, updates and deletion passed');

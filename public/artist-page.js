@@ -130,7 +130,10 @@ export function openArtist(artist,{request,openPlayer,onClose,initial=[]}){
  function move(step=1){
    if(queue.length>1)select(queue[(queue.indexOf(current)+step+queue.length)%queue.length],queue);
  }
- function pausePlay(){if(current)audio.paused?resume():audio.pause()}
+ function pausePlay(){
+   if(!current)return;
+   if(audio.paused)resume();else audio.pause();
+ }
  toggle.onclick=pausePlay;
  skip.onclick=()=>move();
  audio.onended=()=>move();

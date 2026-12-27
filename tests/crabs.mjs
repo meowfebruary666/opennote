@@ -31,4 +31,3 @@ assert.equal(crabCue(local,line).index,4);
 assert.equal(crabCue({...local,artist:'someone else'},line),null);
 assert.equal(crabCue({...local,title:'another song'},line),null);
 assert.equal(crabCue(local,{...line,text:'rákot'}),null);
-console.log('crab cue matches both previews, timing adjustments and unaccented imports');

@@ -1,7 +1,6 @@
 import {crabLine} from './crabs.js';
 
-// Confirmed starts in seconds on the LRCLIB recording. Check the actual Apple
-// asset as well as the store id because Apple can replace a preview in place.
+// Match both IDs. Apple can replace a preview without changing the store ID.
 const previews={
  1770405721:[12787091,60,'10422698656032913338'],
  1763254026:[11837497,60,'8466669290829359663'],
@@ -27,8 +26,7 @@ export function recording(track){
 
 export {wordTimes} from './word-cues.js';
 
-// The call and response are sung at different times on this clip, but
-// the provider prints them together. Split the backing part at its entrance.
+// The provider combines the call and response in one line.
 export function separateVocals(lines,id){
  // The album and single use the same cut. Both sources time only the line.
  if(id===12787091||id===11837497){
@@ -41,8 +39,7 @@ export function separateVocals(lines,id){
      line.words=parts.map((value,i)=>({value,at:times[i],end:times[i+1]}));
    }
  }
- // Vocal ranges measured on the verified Bloodhail preview. Keep
- // other editions and provider revisions on their own timestamps.
+ // These vocal ranges apply only to this Bloodhail preview and lyric revision.
  if(id===450247&&[51.19,54.67,63.13,67.43].every((t,i)=>lines[i]?.time===t)){
    lines[0].time=51.4;
    lines[1].end=58.35;
@@ -59,9 +56,7 @@ export function separateVocals(lines,id){
  });
 }
 
-// Word onsets and the final vocal release of each line, in seconds from
-// the beginning of both 30-second Chewing Glass previews. Keep the provider's
-// text and decline the mapping if a revision changes its line structure.
+// Word starts and line ends in seconds from the start of each Chewing Glass clip.
 const chewingGlass=[
  [1.18,1.77,2.18,2.43,2.60,3.94],
  [4.38,4.96,5.36,5.65,5.77,6.35,6.94],

@@ -43,7 +43,6 @@ assert.equal(preferredFont(tracks[43]),undefined);
 for(const [i,t] of tracks.entries())assert.deepEqual([matchFont(t,true),variation(t)],choices[i]);
 loadLettering('other');
 assert.equal(preferredFont(tracks[42]),undefined);
-console.log('lyric timing, metadata fallback and 500 persistent song styles passed');
 
 import {importedCaption,adjustTiming} from '../public/captions.js';
 const tagged={id:'import1',file:true,duration:20,lines:lyrics('[offset:+250]\n[00:03.25]later\n[00:01.25]<00:01.25>first <00:01.95>cue<00:02.75>')};
@@ -58,7 +57,6 @@ assert.equal(shifted[0].words[1].end,2.25);
 assert.equal(importedCaption(tagged).offset,.25);
 storage.delete('opennote-time-import1-embedded');
 assert.equal(importedCaption(tagged).offset,0);
-console.log('enhanced word timestamps and imported lyric alignment passed');
 
 import {matchPreview} from '../public/alignment.js';
 import {alignPreview} from '../public/captions.js';
@@ -92,7 +90,6 @@ assert.equal(matchPreview([...sample,...repeat],true,speech),null);
 assert.equal(matchPreview(sample,true,speech.slice(0,3)),null);
 const onlyText=sample.map(({text})=>({text}));
 assert.deepEqual(matchPreview(onlyText,false,speech).cues,[[1,1],[2,5],[3,9]]);
-console.log('audio alignment, repeated sections, plain words, corrections and clip identity passed');
 
 import {audioCaption} from '../public/captions.js';
 import {transcribedLines} from '../public/alignment.js';
@@ -108,7 +105,6 @@ assert.equal(timedLines(fresh.lines,0,30)[0].end,5.8);
 assert.deepEqual(transcribedLines(clear.map(([a,b,c])=>[a,b,c,.1])),[]);
 assert.deepEqual(transcribedLines(clear,sample),[]);
 assert.equal(transcribedLines(clear,[{text:'under blue skies'}])[0].time,10);
-console.log('timestamped preview transcription, gaps and uncertain word filtering passed');
 
 const instrumental=await fetchCaption({...track,title:'no vocals',id:'instrumental'},async()=>({lyrics:{id:123,instrumental:true}}));
 assert.equal(instrumental.instrumental,true);

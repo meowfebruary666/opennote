@@ -34,7 +34,6 @@ const other=unknown.map(t=>matchFont(t,true));
 assert.equal(new Set([...selected,...other]).size,lettering.length);
 unknown.forEach((t,i)=>assert.equal(matchFont({...t,title:t.title.toUpperCase()}),other[i]));
 assert.notDeepEqual(variation(unknown[1]),variation(unknown[2]));
-console.log('artwork and font tests passed');
 
 const {safeFocus}=await import('../public/artwork.js');
 function sample(blocks){
@@ -85,7 +84,6 @@ assert.equal(styleFor(profile)[0],'jazz');
 assert.equal(styleFor({...profile,library:'two'})[0],'rock');
 clearStyle(profile);
 assert.equal(styleFor(profile)[0],'rock');
-console.log('automatic framing, genre ranking, listening and isolation passed');
 
 const {activeLine,clipStart,lyricText}=await import('../public/player.js');
 const lines=[{time:1,end:2},{time:2.3,end:3},{time:6,end:7}];

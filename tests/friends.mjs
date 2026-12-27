@@ -29,4 +29,3 @@ await assert.rejects(inspectInvite(forged.join('.')));
 await assert.rejects(editContacts(recipient,{action:'accept',invite:await makeInvite({name:'violet'},false)}));
 await editContacts(recipient,{action:'remove',name:'violet'});
 assert.equal(recipient.contacts.length,0);
-console.log('private and shared invites, tampering, replay, identity conflicts, updates and removal passed');
